@@ -1,7 +1,7 @@
 ---
 description: Strict multi-phase architect. Produces exhaustive blueprints from data model to API endpoints following engineering best practices.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   read: allow
   edit: ask

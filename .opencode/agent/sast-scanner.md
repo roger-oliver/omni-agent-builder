@@ -1,7 +1,7 @@
 ---
 description: Reviews code and diffs for static security risks.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

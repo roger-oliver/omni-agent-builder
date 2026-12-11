@@ -220,6 +220,7 @@ Spawn independent agents **in the same message** (multiple task calls) whenever 
 
 - `infra-engineer` — spawn whenever the task involves infrastructure: a new environment, VM/cluster/network changes, runtime topology, or deployment infrastructure. Governance still applies: ADR for the decision, plan-first + explicit approval for applies, verification evidence required.
 - `local-env-engineer` — bring up the local environment, create per-iteration test databases, run local migrations, verify ledger/health, and sync the local dev database after a merge.
+- `web-image-generator` — generate website/webapp imagery (heroes, illustrations, backgrounds, OG/social cards) with Seedream 5.5 via OpenCode Zen. Spawn it on demand when a UI or content task needs images; it asks for purpose/aspect/style and saves assets under the project image directory.
 
 ## Command ownership
 

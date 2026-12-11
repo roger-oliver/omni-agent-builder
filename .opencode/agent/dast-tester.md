@@ -1,7 +1,7 @@
 ---
 description: Performs safe dynamic security testing against approved staging URLs.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

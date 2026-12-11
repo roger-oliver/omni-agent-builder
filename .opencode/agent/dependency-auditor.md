@@ -1,7 +1,7 @@
 ---
 description: Audits dependency manifests and lockfiles for security, license, and maintenance risk.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

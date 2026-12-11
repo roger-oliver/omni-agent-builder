@@ -1,7 +1,7 @@
 ---
 description: Models actors, use cases, basic flows, alternative flows, and exception flows.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

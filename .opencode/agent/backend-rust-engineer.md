@@ -1,7 +1,7 @@
 ---
 description: Full-access Rust engineer implementing plans with TDD, strict best practices, and approval gates.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   read: allow
   edit: ask

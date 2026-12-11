@@ -1,7 +1,7 @@
 ---
 description: "Owns releases: version bumps, release branches, changelog aggregation, release notes, and the human-approval handoff for main."
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash:

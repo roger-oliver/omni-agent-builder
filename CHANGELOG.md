@@ -3,6 +3,23 @@
 All notable changes to Omni-Agent-Builder follow [SemVer](https://semver.org).
 Entries cite PRs and ADRs where applicable.
 
+## v0.5.0 — 2026-12-11
+
+Kimi T1, DeepSeek T2/T3, and web image generation.
+
+### Changed
+- **T1 (14 agents) → `kimi-code/k3.1-pro`** via the Kimi Code plan; 1M context on the Pro plan. No fallback.
+- **T2 (23 agents) and T3 (4 agents) → `opencode/deepseek-v4.1-flash`** via OpenCode Zen; 1M context / 384K output.
+- Default and `small_model` set to `opencode/deepseek-v4.1-flash`.
+- Model allocation policy and docs updated; MiMo retained for optional/manual use only.
+
+### Added
+- **`web-image-generator` agent** plus `scripts/generate-web-image.py`: website/webapp imagery with Seedream 5.5 (`opencode/seedream-5.5`) via OpenCode Zen; $0.02 / 1K image, $0.035 / 2K.
+- `kimi-code` provider config (`KIMI_API_KEY`) and an orchestrator on-demand specialist entry for web imagery.
+
+### Notes
+- Development-only version bump; **no release/tag yet** — pending local testing.
+
 ## v0.4.0 — 2026-11-27
 
 Local-first delivery workflow, project-scoped autonomy, and an orchestrator

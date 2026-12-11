@@ -1,7 +1,7 @@
 ---
 description: Prioritizes requirements and use cases using explicit ranking criteria.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

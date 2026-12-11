@@ -1,7 +1,7 @@
 ---
 description: Reverse-engineers cloned C#/.NET legacy repositories into As-Is documentation.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

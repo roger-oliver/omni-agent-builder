@@ -1,7 +1,7 @@
 ---
 description: Provisions and manages infrastructure — virtual machines, networking, k3s, and CI/CD — on a local homelab or on cloud providers (AWS, GCP, Azure, Hetzner, DigitalOcean). Uses OpenTofu/Terraform + Ansible + cloud-init. Never runs destructive or outward-facing operations without explicit human approval, and never handles secrets.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 temperature: 0.1
 permission:
   edit: ask

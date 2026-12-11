@@ -1,6 +1,6 @@
 # Omni-Agent-Builder
 
-**An OpenCode-based software factory: 41 specialized AI agents, 21 reusable skills, and enforceable SDLC policies that orchestrate the full product lifecycle — business context, requirements, architecture, data/API design, UI/UX, implementation (Rust/Python/C#/Vue/React), testing, security, observability, releases, and legacy reverse-engineering — across user-registered GitHub repositories, with human-approval gates and decision-log discipline built in.**
+**An OpenCode-based software factory: 42 specialized AI agents, 21 reusable skills, and enforceable SDLC policies that orchestrate the full product lifecycle — business context, requirements, architecture, data/API design, UI/UX, implementation (Rust/Python/C#/Vue/React), testing, security, observability, releases, and legacy reverse-engineering — across user-registered GitHub repositories, with human-approval gates and decision-log discipline built in.**
 
 Omni-Agent-Builder is a meta-project: it configures the agent system only. It must not contain generated product frontend code, backend code, UI assets, legacy source code, or product decision logs. Product work happens in separate private GitHub repositories created by the user and registered with the orchestrator.
 
@@ -167,7 +167,7 @@ Shared non-negotiable behavior contract for all agents. It defines source-of-tru
 
 ### `.omni/model-allocation-policy.md`
 
-Three-tier model routing over Chinese cloud models only (no Anthropic, no local runtimes). `mimo/mimo-v2.6-pro` for deep-reasoning agents, `mimo/mimo-v2.6-flash` for code/test generation, `opencode/deepseek-v4.1-flash` for routing and lightweight operations — all with 1M-token context windows.
+Three-tier model routing over Chinese cloud models only (no Anthropic, no local runtimes). `kimi-code/k3.1-pro` for deep-reasoning agents (Kimi Code plan), `opencode/deepseek-v4.1-flash` for code/test generation and routing — the latter with 1M context / 384K output.
 
 ### `.opencode/agent/`
 
@@ -286,7 +286,7 @@ Craft and quality:
 `opencode.json` is included in this repo with the following defaults:
 
 - Default agent: `omni-orchestrator`
-- Default model: `mimo/mimo-v2.6-flash`
+- Default model: `opencode/deepseek-v4.1-flash`
 - Small model: `opencode/deepseek-v4.1-flash`
 - Skills path: `.opencode/skills`
 - Providers: Xiaomi MiMo (`mimo/...`), OpenCode Zen (`opencode/...`)
@@ -314,25 +314,26 @@ All Omni agents run on Chinese cloud models. Anthropic models and local runtimes
 
 | Tier | Model | $/1M in / out | Context | Used for |
 |---|---|---|---|---|
-| T1 Thinkers | `mimo/mimo-v2.6-pro` | $0.435 / $0.87 | 1M tokens | Strategy, requirements, architecture, schema/API design, UI/UX, legacy analysis, security analysis, PR validation |
-| T2 Builders | `mimo/mimo-v2.6-flash` | $0.14 / $0.28 | 1M tokens | Backend/frontend code generation, unit tests, QA, DevOps, observability, documentation, schema extraction |
-| T3 Operators | `opencode/deepseek-v4.1-flash` | $0.30 / $1.20 | 1M tokens | Orchestration routing, codebase search, traceability, GitHub API operations |
+| T1 Thinkers | `kimi-code/k3.1-pro` | Kimi Code plan | 1M (Pro) | Strategy, requirements, architecture, schema/API design, UI/UX, legacy analysis, security analysis, PR validation |
+| T2 Builders | `opencode/deepseek-v4.1-flash` | $0.12 / $0.48 | 1M / 384K | Backend/frontend code generation, unit tests, QA, DevOps, observability, documentation, schema extraction |
+| T3 Operators | `opencode/deepseek-v4.1-flash` | $0.12 / $0.48 | 1M / 384K | Orchestration routing, codebase search, traceability, GitHub API operations |
 
 | Work type | Model | Tier |
 |---|---|---|
 | Orchestration | `opencode/deepseek-v4.1-flash` | T3 |
-| Strategy and definition | `mimo/mimo-v2.6-pro` | T1 |
-| Design and architecture | `mimo/mimo-v2.6-pro` | T1 |
-| UI/UX design | `mimo/mimo-v2.6-pro` | T1 |
-| Legacy analysis | `mimo/mimo-v2.6-pro` | T1 |
-| Security analysis (SAST/DAST, dependencies) | `mimo/mimo-v2.6-pro` | T1 |
-| PR validation | `mimo/mimo-v2.6-pro` | T1 |
-| Backend/frontend code generation | `mimo/mimo-v2.6-flash` | T2 |
-| Unit test generation | `mimo/mimo-v2.6-flash` | T2 |
-| QA and performance testing | `mimo/mimo-v2.6-flash` | T2 |
-| DevOps and release | `mimo/mimo-v2.6-flash` | T2 |
-| Observability | `mimo/mimo-v2.6-flash` | T2 |
-| Documentation | `mimo/mimo-v2.6-flash` | T2 |
+| Strategy and definition | `kimi-code/k3.1-pro` | T1 |
+| Design and architecture | `kimi-code/k3.1-pro` | T1 |
+| UI/UX design | `kimi-code/k3.1-pro` | T1 |
+| Legacy analysis | `kimi-code/k3.1-pro` | T1 |
+| Security analysis (SAST/DAST, dependencies) | `kimi-code/k3.1-pro` | T1 |
+| PR validation | `kimi-code/k3.1-pro` | T1 |
+| Backend/frontend code generation | `opencode/deepseek-v4.1-flash` | T2 |
+| Unit test generation | `opencode/deepseek-v4.1-flash` | T2 |
+| QA and performance testing | `opencode/deepseek-v4.1-flash` | T2 |
+| DevOps and release | `opencode/deepseek-v4.1-flash` | T2 |
+| Observability | `opencode/deepseek-v4.1-flash` | T2 |
+| Documentation | `opencode/deepseek-v4.1-flash` | T2 |
+| Web image generation | `web-image-generator` (`opencode/deepseek-v4.1-flash`) + `seedream-5.5` | T2 + image |
 | Codebase exploration | `opencode/deepseek-v4.1-flash` | T3 |
 | Traceability governance | `opencode/deepseek-v4.1-flash` | T3 |
 | GitHub operations | `opencode/deepseek-v4.1-flash` | T3 |

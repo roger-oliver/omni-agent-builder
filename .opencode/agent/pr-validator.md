@@ -1,7 +1,7 @@
 ---
 description: Validates PRs against requirements, ADRs, acceptance criteria, tests, security, dependencies, and traceability.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash:

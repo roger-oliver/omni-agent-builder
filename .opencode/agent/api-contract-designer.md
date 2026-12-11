@@ -1,7 +1,7 @@
 ---
 description: Designs API contracts such as OpenAPI, GraphQL, or gRPC specs.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

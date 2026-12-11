@@ -1,7 +1,7 @@
 ---
 description: Brings up the project's local development environment and manages its local test/dev databases using the project's own scripts. Engine-, runtime-, and provider-agnostic.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   webfetch: ask

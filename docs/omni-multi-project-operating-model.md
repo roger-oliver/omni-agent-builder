@@ -1,0 +1,756 @@
+# Omni Multi-Project Operating Model
+
+**Status:** Draft v0.1 — 2026-12-11  
+**Applies to:** Omni `v0.5.0` development (develop `6bc78dd`), 42 agents, 21 skills  
+**Audience:** product owner/operator, Omni orchestrator, specialist agents
+
+This document describes how to run Omni as a multi-project software factory on a
+single VM: four repositories per product, per-project model tiers, sandboxed
+execution, remote access, and monitoring/completeness reporting.
+
+It separates **current capabilities** from **planned control-plane features**.
+
+---
+
+## 1. Summary
+
+- A **project** is the unit of work, not a repository.
+- Each project has four repositories: `decision_logs`, `backend`, `frontend`,
+  `ui_design` (the UI/UX repository may be named `ui_ux`).
+- One **environment per project**: a container inside a Proxmox VM. All four
+  repositories live in that container. No environment or VM per repository.
+- T1/T2/T3 models are selected **per project** through project-local agent files;
+  there are no fallback models.
+- The VM is the security boundary; containers isolate projects and tasks.
+- A control plane records tasks, status, cost, PRs, and gates, exposes a
+  read-only web dashboard and a CLI, and sends notifications.
+- Human gates remain: manual-test approval, merge to `develop`, merge to `main`,
+  production deploy, repository creation/deletion, secrets.
+
+---
+
+## 2. Principles
+
+1. **Project-scoped, repo-aware.** The orchestrator reads
+   `.omni/orchestrator.config.json`; agents only touch registered repositories.
+2. **One environment per project.** All four repositories share a container (or
+   VM) so cross-repo work is possible. Never one environment per repository.
+3. **Full freedom inside the sandbox.** The agent may install dependencies, edit,
+   run tests, commit, and push feature branches inside the sandbox. The host,
+   secrets, `main`, and deployment stay outside.
+4. **No silent model substitution.** Each tier has exactly one model. If a model
+   or provider is unavailable, stop and report.
+5. **Evidence first.** ADRs, RTM entries, tests, PRs, and manual-test documents
+   are the completion record. Files are the memory.
+6. **Secrets are environment variables only.** Never commit, print, or place
+   secrets in prompts, logs, cloud-init, or documentation.
+7. **Human gates are explicit.** The agent stops at approval points rather than
+   guessing.
+8. **Bounded autonomy.** Every task has a done-when, time budget, token/cost
+   budget, retry limit, and kill switch. "Non-stop" means sequential tasks, not
+   one unbounded session.
+
+---
+
+## 3. Architecture
+
+```
+Proxmox host
+└── omni-sandbox VM (Docker host, snapshots, Tailscale)
+    ├── container: project-a
+    │   ├── /workspace/decision_logs
+    │   ├── /workspace/backend
+    │   ├── /workspace/frontend
+    │   ├── /workspace/ui_ux
+    │   ├── /workspace/.omni/orchestrator.config.json
+    │   └── /workspace/.opencode/agent/   (per-project tiers)
+    ├── container: project-b
+    ├── omni-control (task ledger, dashboard, notifications)
+    └── observability (Uptime Kuma, Netdata/Grafana optional)
+```
+
+Remote access:
+
+```
+laptop ── Tailscale / Cloudflare Access ──> VM (SSH, OpenCode TUI/web)
+```
+
+---
+
+## 4. Repository model
+
+| Repository | Registry role | Contents |
+|---|---|---|
+| `decision_logs` | `decision_logs` | requirements/SRS, ADRs, RTM, QA reports, manual tests, release notes, activity log |
+| `backend` | `backend` | API/services, database migrations, backend tests |
+| `frontend` | `frontend` | web application, frontend tests |
+| `ui_ux` | `ui_design` | wires, UX flows, design tokens, accessibility specs, prototypes |
+
+The registry role remains `ui_design` for compatibility with the schema and
+agents; the GitHub repository can be named `ui_ux`.
+
+### 4.1 Branch model
+
+```
+feature/<REQ-ID>-slug -> develop -> release/<version> -> main
+```
+
+- Merge commits only; no squash, no rebase-merge, no force-push.
+- `develop`, `main`, `release/*` are protected.
+- Agents push only `feature/*` branches and open PRs to `develop`.
+- Merge to `main` and production deploy remain human actions.
+
+### 4.2 `decision_logs` layout
+
+```
+docs/
+  requirements/SRS.md
+  adr/ADR-NNNN-*.md
+  traceability/rtm.md
+  traceability/activity-log.md
+  qa/
+  release-notes/
+```
+
+---
+
+## 5. Environments: VM and containers
+
+### 5.1 Recommended topology
+
+- **One Proxmox VM** (or a host hypervisor VM) as the Docker host.
+- **One container per project**; clone all four repositories inside.
+- **No container per repository** and **no VM per repository**.
+- Optional: one ephemeral container per task for extra isolation.
+
+### 5.2 VM baseline
+
+- Ubuntu LTS, 4–8 vCPU, 16–32 GB RAM, 100+ GB disk.
+- Dedicated `builder` user; SSH key only; no root login; UFW.
+- Docker or rootless Podman; git; language toolchains; OpenCode; Omni.
+- Proxmox snapshot after provisioning and before autonomous runs.
+
+### 5.3 Container hardening
+
+- Non-root user.
+- No Docker socket; no `--privileged`; no host network.
+- Read-only root filesystem; workspace and ephemeral caches writable.
+- `--cap-drop=ALL`, `--security-opt=no-new-privileges`, seccomp/AppArmor.
+- CPU/memory/pids/disk limits.
+- Egress allowlist: GitHub, model APIs, package registries; block LAN,
+  `169.254.169.254`, and Proxmox APIs from project containers.
+
+### 5.4 Isolation levels
+
+| Level | Boundary | Use |
+|---|---|---|
+| Container on host | Shared kernel | Trusted repos, local experiments |
+| Container in VM | VM kernel + container | Default multi-project factory |
+| VM per project | Hypervisor | Strong project isolation, independent snapshots |
+| gVisor/Kata/Firecracker | User-space kernel / microVM | Untrusted generated code |
+
+---
+
+## 6. Project onboarding (step by step)
+
+### 6.1 Create the GitHub repositories
+
+The owner creates four **private** repositories:
+
+- `<org>/<product>_decision_logs`
+- `<org>/<product>_backend`
+- `<org>/<product>_frontend`
+- `<org>/<product>_ui_ux`
+
+Enable protected branches (`develop`, `main`), PR-only merges, and required CI.
+Omni never creates GitHub repositories.
+
+### 6.2 Prepare `decision_logs`
+
+Create the directories in section 4.2 and the first project brief/SRS. This
+repository is the product's control repository and the source of truth for
+requirements, decisions, QA, and release notes.
+
+### 6.3 Provision the VM
+
+- Clone/import an Ubuntu cloud image or template in Proxmox.
+- Set hostname, user `builder`, SSH key, CPU/RAM/disk.
+- Install Docker/Podman, git, OpenCode, Omni, and the project toolchains.
+- Take a snapshot: `qm snapshot <vmid> post-provision`.
+- Install remote access (section 10).
+
+### 6.4 Create the project root
+
+```
+~/workspace/<product>/
+├── .omni/orchestrator.config.json
+├── .opencode/agent/
+├── .worktrees/
+├── decision_logs/
+├── backend/
+├── frontend/
+└── ui_ux/
+```
+
+### 6.5 Clone the repositories
+
+Use a scoped deploy key or fine-grained token per repository. Do not use an
+organization-admin token.
+
+### 6.6 Register the project
+
+Write `.omni/orchestrator.config.json` (Appendix A) with:
+
+- clone base path;
+- stack (`auto_from_registry` with an explicit stack block, or `always_ask`);
+- four repositories and purposes;
+- branch strategy;
+- GitHub settings;
+- local environment;
+- worktrees root.
+
+Validate the registry before running agents.
+
+### 6.7 Select per-project tiers
+
+Create `.omni/tiers.json` and the project-local agent copies (section 7).
+
+### 6.8 Inject secrets
+
+Place model keys, GitHub token/deploy key, and access tokens in a local
+secrets file (mode 600, gitignored) or a secret manager. Inject them into the
+project container at runtime. Never bake them into the image or repository.
+
+### 6.9 Configure access
+
+Choose Tailscale or Cloudflare Tunnel (section 10). Verify SSH and, if used,
+the web dashboard.
+
+### 6.10 Start the control plane
+
+Run `omni-control` (section 9) and register the project. Configure
+notifications.
+
+### 6.11 Run the first vertical slice
+
+One requirement -> SRS/ADR/RTM entry -> backend endpoint -> frontend page ->
+UI token/wireframe -> tests -> PR to `develop` -> manual test. Merge only after
+the owner approves the manual test.
+
+---
+
+## 7. Per-project model tiers
+
+### 7.1 Important precedence finding
+
+A project `opencode.json` `agent.model` override does **not** beat the agent
+file's `model:` line. The agent file wins. Therefore per-project tiers must use
+**project-local agent files**:
+
+```
+<project>/.opencode/agent/*.md
+```
+
+These override the global agents in `~/.config/opencode/agents/`.
+
+### 7.2 Tier file
+
+```json
+{
+  "t1": "kimi-code/k3.1-pro",
+  "t2": "opencode/deepseek-v4.1-flash",
+  "t3": "opencode/deepseek-v4.1-flash"
+}
+```
+
+### 7.3 Agent groups (current Omni)
+
+| Tier | Count | Agents |
+|---|---|---|
+| T1 | 14 | business-interpreter, use-case-modeler, requirements-writer, solution-architect, data-schema-modeler, api-contract-designer, ui-ux-designer, legacy-python-analyst, legacy-csharp-analyst, sast-scanner, dast-tester, dependency-auditor, pr-validator, privacy-compliance-reviewer |
+| T2 | 23 | prioritization-agent, frontend-vue-engineer, frontend-react-engineer, backend-rust-engineer, backend-python-engineer, backend-csharp-engineer, unit-test-generator, schema-extractor, integration-tester, e2e-test-engineer, load-simulator, qa-validator, uat-mimic, accessibility-auditor, pipeline-engineer, infra-engineer, local-env-engineer, rollback-manager, release-manager, data-migration-engineer, logging-strategist, alerting-monitor, technical-writer |
+| T3 | 4 | omni-orchestrator, codebase-explorer, traceability-keeper, github-operator |
+| Image | 1 | web-image-generator (T2 chat model + Seedream 5.5 image call) |
+
+### 7.4 Helper (planned)
+
+`omni-set-tiers` should:
+
+1. copy/refresh the 42 agents from the VM global install into
+   `<project>/.opencode/agent/`;
+2. rewrite `model:` for the T1/T2/T3 groups from `.omni/tiers.json`;
+3. update `model`/`small_model` in `<project>/opencode.json`;
+4. verify with `opencode debug agent`.
+
+The helper must validate that every model ID exists in a configured provider
+and stop on unknown models. No fallback models.
+
+### 7.5 Current allocation
+
+| Tier | Model | Cost |
+|---|---|---|
+| T1 | `kimi-code/k3.1-pro` | Kimi Code plan (1M on Pro) |
+| T2 | `opencode/deepseek-v4.1-flash` | $0.12 / $0.48 per 1M |
+| T3 | `opencode/deepseek-v4.1-flash` | $0.12 / $0.48 per 1M |
+| Image | `seedream-5.5` (Zen image API) | $0.02 / 1K, $0.035 / 2K |
+
+MiMo and other providers may remain configured for optional projects but are
+not part of the current global allocation.
+
+---
+
+## 8. Agent workflow and gates
+
+| Gate | Purpose | Lead agents |
+|---|---|---|
+| G1–G3 | business context, use cases, prioritization | business-interpreter, use-case-modeler, prioritization-agent |
+| G4 | requirements, privacy | requirements-writer, privacy-compliance-reviewer |
+| G5–G6 | architecture, data, API, UX | solution-architect, data-schema-modeler, api-contract-designer, ui-ux-designer |
+| G7 | implementation | backend-*, frontend-*, data-migration-engineer |
+| G8 | tests and validation | unit-test-generator, integration-tester, e2e-test-engineer, load-simulator, qa-validator, uat-mimic, accessibility-auditor |
+| G9 | security | sast-scanner, dast-tester, dependency-auditor |
+| G10 | PR gate | pr-validator, github-operator |
+| G11 | governance | traceability-keeper, technical-writer |
+| G12 | release | release-manager, rollback-manager, pipeline-engineer |
+
+Rules:
+
+- One writer per repository/file at a time; parallelize across repositories.
+- Maximum 5 concurrent agents.
+- Worktrees under the project `worktrees.root`.
+- Local-first: local environment up, per-iteration test database migrated,
+  automated tests green, manual-test document ready before a candidate PR.
+- PR loop: feature branch -> PR to `develop` -> `pr-validator` (max 3 loops) ->
+  merge commit after the owner approves the manual test.
+- Release/deploy commands remain the owner's responsibility.
+- ADRs are recorded before a gate closes.
+
+---
+
+## 9. Monitoring, completeness, and notifications
+
+### 9.1 Current capabilities
+
+- **OpenCode:** TUI, `opencode session list`, `opencode stats`,
+  `opencode web`/`serve`, `opencode export`; per-session, not per-project
+  portfolio.
+- **Omni:** `decision_logs/docs/traceability/activity-log.md`, RTM, QA reports,
+  release notes.
+- **GitHub:** `gh pr list`, `gh pr checks`, `gh run list`.
+- **Infrastructure:** Proxmox UI/`qm`, `docker ps/stats`, `systemctl`,
+  `journalctl`.
+- **No built-in multi-project dashboard or completion notifier.**
+
+### 9.2 Control plane (`omni-control`, planned)
+
+A small service on the VM, outside project containers.
+
+**Task ledger (SQLite, one database):**
+
+```sql
+projects(id, slug, name, path, tiers_json, status, updated_at)
+tasks(id, project_id, title, status, phase, gate, agent, branch, pr_url,
+      started_at, finished_at, cost_usd, heartbeat_at, error)
+events(id, task_id, ts, level, type, message, payload)
+```
+
+**CLI (bash/fish):**
+
+```bash
+omni-task start  --project acme --title "REQ-021 export endpoint"
+omni-task update <id> --status running --phase G7 --gate local
+omni-task finish <id> --status done --pr https://github.com/.../pull/42 --cost 1.23
+omni-task block  <id> --reason "waiting for manual test approval"
+
+omni-run --project acme --title "REQ-021 export endpoint" -- \
+  opencode run --agent omni-orchestrator --dir /workspace/acme "..."
+
+omni-status            # table of projects/tasks/status/gate/cost/heartbeat
+omni-watch             # watch -n 5 omni-status
+omni-logs <task-id>    # events + OpenCode session link
+```
+
+**Web dashboard (read-only):**
+
+- `/` project cards: status, active tasks, blocked tasks, last heartbeat, cost.
+- `/p/<slug>` task list and gate/completeness checklist.
+- `/t/<id>` events, PR link, test status, manual-test state, session link.
+- `/health` for uptime checks.
+- Access only through Tailscale or Cloudflare Access; no secrets in the UI.
+
+**Completeness fields per project:**
+
+- requirements with ACs; ADRs; RTM coverage; test counts;
+- security findings; manual-test status; release notes;
+- open questions; blocked tasks; last activity;
+- per-task done-when and gate.
+
+### 9.3 Notifications
+
+Notify on:
+
+- task started, done, blocked, failed;
+- PR opened, CI failed, manual test ready;
+- cost threshold (for example 80% of the project budget);
+- stale heartbeat (no update for 15 minutes);
+- VM/container down, backup failed, disk above 80%.
+
+Channels: **ntfy** (self-hosted), Gotify, Telegram, Discord/Slack webhook,
+email. Use environment variable names only; never put tokens in the repository.
+Example:
+
+```bash
+curl -fsS -H "Authorization: Bearer $NTFY_TOKEN" \
+  -d "acme: REQ-021 done - https://github.com/.../pull/42" \
+  "$NTFY_URL/$NTFY_TOPIC"
+```
+
+### 9.4 Infrastructure observability
+
+- **Uptime Kuma** for SSH/web/health endpoints.
+- **Netdata** (simple) or Prometheus + node_exporter + cAdvisor + Grafana.
+- **Loki** or container logs for application logs; `journalctl` for services.
+- Proxmox alerts for VM disk/CPU/RAM; snapshot/backup failures.
+- Disk capacity alert at 80%; the project VM should never reach 100%.
+
+### 9.5 Interim (before the control plane exists)
+
+- `opencode session list`/`stats` and `opencode web` per project.
+- `gh pr list`/`gh pr checks` for PRs.
+- `tmux` sessions per project with descriptive names.
+- A fish/bash `omni-status` script that scans project directories, git status,
+  open PRs, and recent activity-log entries.
+- ntfy/Gotify notifications from task wrappers.
+
+---
+
+## 10. Remote access
+
+### 10.1 Tailscale (recommended)
+
+- Install Tailscale on the VM and the laptop.
+- `tailscale up --ssh` on the VM.
+- `ssh builder@<tailscale-name>`; run `opencode` inside `tmux`.
+- No public ports; NAT is not a blocker.
+- Optional `tailscale serve` for a web dashboard bound to localhost.
+
+### 10.2 Cloudflare Tunnel + Access
+
+- `cloudflared` on the VM; outbound-only tunnel; no port forwarding.
+- Ingress examples:
+
+```yaml
+tunnel: <tunnel-id>
+credentials-file: /etc/cloudflared/<tunnel-id>.json
+ingress:
+  - hostname: omni-ssh.example.com
+    service: ssh://localhost:22
+  - hostname: omni-web.example.com
+    service: http://localhost:4096
+  - service: http_status:404
+```
+
+- Protect both hostnames with Cloudflare Access (SSO/MFA).
+- SSH client:
+
+```sshconfig
+Host omni-vm
+  HostName omni-ssh.example.com
+  User builder
+  ProxyCommand cloudflared access ssh --hostname %h
+```
+
+- Do not expose Proxmox `:8006` or OpenCode without Access.
+
+### 10.3 Rules
+
+- Key-only SSH; no passwords; UFW; fail2ban.
+- MFA/SSO on any browser-facing endpoint.
+- Keep OpenCode bound to `127.0.0.1`; expose through Tailscale/Cloudflare only.
+- Proxmox UI on LAN/VPN only.
+
+---
+
+## 11. One-command provisioning (planned)
+
+Goal: one command creates the VM/container and bootstraps the project.
+
+**Inputs**
+
+- `project.yaml` (non-secret): product, stack, repositories, tiers, VM specs,
+  access choice.
+- `.env.local` (mode 600, gitignored) or secret manager: model keys, GitHub
+  scoped token/deploy key, Tailscale/Cloudflare token.
+- Proxmox API token with VM clone/config/datastore permissions (not root).
+
+**Command**
+
+```bash
+omni-provision --spec project.yaml --secrets .env.local \
+  --proxmox <host> --dry-run
+```
+
+**Steps**
+
+1. Validate the spec and secrets presence.
+2. Clone the VM template; set CPU/RAM/disk/hostname/SSH key via cloud-init.
+3. Boot and wait for SSH.
+4. Install Docker/Podman, OpenCode, Omni, toolchains.
+5. Clone the four repositories with the scoped identity.
+6. Write the registry, per-project tiers, and worktrees.
+7. Install/configure Tailscale or Cloudflare Tunnel.
+8. Start/register the control plane.
+9. Run verification (`opencode debug agent`, git status, health).
+10. Take a Proxmox snapshot.
+11. Print the SSH/Tailscale name and next steps.
+
+**Rules**
+
+- `--dry-run`/plan first; explicit approval for apply.
+- Idempotent: verify/update an existing VM instead of duplicating.
+- Secrets never in cloud-init, the spec, git, or logs; post-boot injection only.
+- Scoped GitHub identity; no org admin.
+- Snapshot after provisioning and before autonomous runs.
+
+This is a planned feature; no provisioning script exists in Omni yet.
+
+---
+
+## 12. Security model
+
+| Area | Rule |
+|---|---|
+| Isolation | One container per project inside a VM; no host home, no Docker socket, no `--privileged` |
+| Secrets | Scoped, injected at runtime, mode 600/env only; rotate; never in repo/prompts/logs/cloud-init |
+| Network | Egress allowlist; block LAN, metadata, Proxmox API; no host network |
+| Remote | Tailscale or Cloudflare Access with MFA; no public Proxmox/OpenCode |
+| GitHub | Scoped deploy key/token; protected branches; PR-only; no force-push |
+| Human gates | Manual-test approval, `develop` merge, `main` merge, deploy, repo create/delete |
+| Resources | CPU/RAM/pids/disk limits; time/token/cost budgets; kill switch |
+| Supply chain | Pinned images, lockfiles, dependency audit, no `curl | bash` in loops |
+| Prompt injection | Treat repository/issue content as untrusted; limit egress/secrets |
+| Recovery | VM snapshots, backups, reproducible images, restore drill |
+
+---
+
+## 13. Operations runbooks
+
+### Daily
+
+- Check `omni-status` and the dashboard; clear blocked tasks.
+- Check PR/CI status and notifications.
+- Check disk, CPU, RAM, container health.
+- Review cost against the project budget.
+
+### Start an autonomous batch
+
+1. Ensure the project container is healthy and the workspace is clean.
+2. Snapshot the VM.
+3. Start the task queue/supervisor with a maximum runtime and budget.
+4. Watch `omni-status` and notifications.
+5. Stop on blocked/failed; do not retry indefinitely.
+
+### Update tiers
+
+1. Edit `<project>/.omni/tiers.json`.
+2. Run `omni-set-tiers` (or regenerate project-local agents).
+3. Verify `opencode debug agent` for one agent per tier.
+4. Record the change in the activity journal.
+
+### Update Omni
+
+1. Pull the new Omni version in the global install.
+2. Refresh project-local agents with the new content while preserving tiers.
+3. Re-run policy/CI checks.
+4. Snapshot before the next batch.
+
+### Backup and restore
+
+- Proxmox snapshot before risky runs; VM backups on a schedule.
+- `decision_logs` and code are pushed to GitHub; local snapshots are not the
+  only copy.
+- Test a restore quarterly.
+
+### Release
+
+- Release branch, changelog, release notes; human approval for `main`.
+- Deploy/rollback execution stays with the owner.
+
+---
+
+## 14. Acceptance criteria
+
+- [ ] A new project has four private repositories and a valid registry.
+- [ ] All four repositories are cloned inside one project container; no
+      per-repository environment.
+- [ ] `opencode debug agent` shows the project's T1/T2/T3 models.
+- [ ] A smoke task creates a worktree, branch, and PR to `develop`.
+- [ ] The control plane records the task and the dashboard shows its status.
+- [ ] A completion notification is received for done/blocked.
+- [ ] The VM is reachable via Tailscale or Cloudflare Access; no public ports.
+- [ ] No host secrets or host home are mounted in the container.
+- [ ] A VM snapshot/restore is tested.
+- [ ] No release/tag/main merge happens without explicit human approval.
+
+---
+
+## 15. Current vs planned
+
+| Capability | Status |
+|---|---|
+| 42 agents, 21 skills | Current |
+| Four-repo registry and orchestrator flow | Current |
+| Per-project tiers via project-local agents | Current (manual); helper planned |
+| Kimi T1 / DeepSeek T2/T3 / Seedream image agent | Current |
+| Docker/VM sandbox | Design; provisioning manual |
+| Tailscale/Cloudflare access | Design; setup manual |
+| Control plane task ledger/dashboard/notifications | Planned |
+| One-command provisioning | Planned |
+| Automated completeness dashboard | Planned |
+
+---
+
+## Appendix A — Registry example
+
+```json
+{
+  "$schema": "./repo-registry.schema.json",
+  "projects": {
+    "acme": {
+      "clone_base_path": "~/workspace/acme",
+      "stack_selection_mode": "auto_from_registry",
+      "stack": { "backend": "rust", "frontend": "vue", "database": "postgres" },
+      "repos": {
+        "decision_logs": {
+          "ssh_url": "git@github.com:org/acme_decision_logs.git",
+          "local_path": "~/workspace/acme/decision_logs",
+          "purpose": "requirements, ADRs, RTM, QA, release notes"
+        },
+        "backend": {
+          "ssh_url": "git@github.com:org/acme_backend.git",
+          "local_path": "~/workspace/acme/backend",
+          "purpose": "API and database"
+        },
+        "frontend": {
+          "ssh_url": "git@github.com:org/acme_frontend.git",
+          "local_path": "~/workspace/acme/frontend",
+          "purpose": "web application"
+        },
+        "ui_design": {
+          "ssh_url": "git@github.com:org/acme_ui_ux.git",
+          "local_path": "~/workspace/acme/ui_ux",
+          "purpose": "wireframes, UX, design tokens"
+        }
+      },
+      "branch_strategy": {
+        "development": "develop",
+        "release_prefix": "release/",
+        "production": "main"
+      },
+      "github": {
+        "api_auth_env": "GITHUB_TOKEN",
+        "auto_merge_to_develop": true,
+        "human_approval_required_for_main": true
+      },
+      "worktrees": { "root": "~/workspace/acme/.worktrees" }
+    }
+  }
+}
+```
+
+## Appendix B — `tiers.json`
+
+```json
+{
+  "t1": "kimi-code/k3.1-pro",
+  "t2": "opencode/deepseek-v4.1-flash",
+  "t3": "opencode/deepseek-v4.1-flash"
+}
+```
+
+## Appendix C — Container posture
+
+```bash
+docker run --rm -it \
+  --name omni-acme \
+  --user 1000:1000 \
+  --read-only --tmpfs /tmp:rw,size=2g \
+  --cap-drop=ALL --security-opt=no-new-privileges \
+  --pids-limit=512 --memory=8g --cpus=4 \
+  --mount type=bind,src=/srv/omni/acme,dst=/workspace,rw \
+  --network omni-egress \
+  -e OPENCODE_ZEN_API_KEY -e KIMI_API_KEY -e GITHUB_TOKEN \
+  omni-builder:latest
+```
+
+## Appendix D — Remote access
+
+Tailscale:
+
+```bash
+tailscale up --ssh
+ssh builder@omni-sandbox
+tmux new -s acme
+opencode
+```
+
+Cloudflare Tunnel: see section 10.2. Protect with Access; no public Proxmox.
+
+## Appendix E — systemd unit (supervisor)
+
+```ini
+[Unit]
+Description=Omni task supervisor
+After=network-online.target
+
+[Service]
+Type=simple
+User=builder
+WorkingDirectory=/workspace
+ExecStart=/usr/local/bin/omni-run-queue --project acme
+Restart=on-failure
+RestartSec=10
+StartLimitBurst=3
+RuntimeMaxSec=12h
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
+```
+
+The queue script must stop on done/blocked and never retry forever.
+
+## Appendix F — Notification examples
+
+ntfy:
+
+```bash
+curl -fsS -H "Authorization: Bearer $NTFY_TOKEN" \
+  -d "acme: task done - PR https://github.com/..." \
+  "$NTFY_URL/$NTFY_TOPIC"
+```
+
+Discord/Slack/Telegram: use a webhook/token from the secret store; send the
+project, task, status, PR link, and cost. No secrets in messages.
+
+## Appendix G — Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Agent cannot write | Disk full (`df -h`), container read-only, permissions |
+| Model not found | Provider config, model ID, env var name (not value) |
+| Kimi 401/403 | `KIMI_API_KEY` loaded in the process; restart from fish; plan tier |
+| OpenCode doesn't see project agents | Run from project root; `.opencode/agent` exists |
+| Git ref/lock failures | Disk full, stale `.git/config.lock`, concurrent git process |
+| No notifications | Control-plane service, webhook token, network egress |
+| VM unreachable | Tailscale status, Cloudflare tunnel, VM power, firewall |
+| Stale task | `omni-status` heartbeat, logs, kill/restart the task |
+
+---
+
+## Appendix H — Disk and capacity rule
+
+Git cannot create refs or worktrees when the filesystem is full. Keep at least
+10–15% free on the VM and on any host filesystem that holds repositories,
+worktrees, snapshots, or model caches. Alert at 80% and stop autonomous runs at
+90%. A full disk is a hard failure, not a warning.

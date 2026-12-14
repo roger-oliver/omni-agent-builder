@@ -336,6 +336,68 @@ and stop on unknown models. No fallback models.
 MiMo and other providers may remain configured for optional projects but are
 not part of the current global allocation.
 
+### 7.6 Provider authentication inside the VM
+
+Authentication differs by provider; this matters for VM provisioning.
+
+| Provider | Authentication | VM automation |
+|---|---|---|
+| **Kimi Code** | API key from the Kimi Code Console | Fully automated: `KIMI_API_KEY` in the one secrets file; provider uses `{env:KIMI_API_KEY}` |
+| OpenCode Zen | API key | Fully automated |
+| Xiaomi MiMo | API key | Fully automated (if used) |
+| **Claude Code subscription** | OAuth/browser login through the Claude CLI | **Not fully automated**: one-time interactive login on the VM |
+| Claude API | API key | Automated, but pay-as-you-go |
+
+#### Kimi Code
+
+- Kimi Code is an **API key**, not a browser session. "Logging in from OpenCode"
+  means selecting **Kimi For Coding** and pasting the key created in the Kimi
+  Code Console.
+- Recommended for the VM: the `kimi-code` provider with
+  `{env:KIMI_API_KEY}`. The provisioning script injects the key from the one
+  secrets file; no prompt is needed.
+- Alternative: `opencode auth login` once (interactive) -> Kimi For Coding ->
+  paste the key. It is stored in the VM's `auth.json`; restart OpenCode.
+- Verify: `opencode models | grep kimi-code/k3.1-pro` plus a live call.
+
+#### Claude subscription
+
+- Claude Code uses an **OAuth/browser login**, not an API key. A headless VM
+  cannot complete the browser step alone.
+- One-time login on the VM:
+  1. install the official Claude Code CLI as `builder`;
+  2. SSH with a callback port tunnel
+     (`ssh -L <port>:127.0.0.1:<port> builder@<vm>`) or use the CLI's
+     device-code/headless flow if available;
+  3. run the login command; open the printed URL on the laptop; complete the
+     flow; return to the VM;
+  4. verify the CLI with a small prompt.
+- Credentials live in the VM user profile (keychain/`~/.claude`). They are
+  **not** in the one secrets file, the repository, cloud-init, or logs. VM
+  snapshots contain them: protect snapshots and keep the VM single-user.
+- Alternative: use an Anthropic API key (pay-as-you-go) for automation.
+- `opencode-claude-auth` plugin: it can reuse Claude Code credentials, but it is
+  third-party and using subscription credentials in third-party tools must be
+  checked against Anthropic's terms. Do not silently switch Omni tiers to
+  Claude.
+
+#### Policy note
+
+- The current model allocation policy excludes Anthropic and local runtimes.
+  Using Claude as an Omni tier requires an explicit policy change/ADR.
+  Running Claude Code as a manual side tool on the VM is a separate choice; it
+  is not a T1/T2/T3 model.
+- Kimi is allowed under the current Chinese-cloud allocation.
+
+#### Provisioning implications
+
+- API-key providers (Kimi, Zen, MiMo, GitHub, Proxmox) are injected from the one
+  secrets file.
+- Claude subscription OAuth is a one-time interactive
+  `omni-login --provider claude` step after provisioning; the script prints the
+  tunnel/device-code instructions and waits.
+- Snapshot after the login; protect the snapshot.
+
 ---
 
 ## 8. Agent workflow and gates
@@ -595,6 +657,23 @@ omni-provision --spec project.yaml \
 11. Take a snapshot/checkpoint.
 12. Print the SSH/Tailscale name and next steps.
 
+**Post-provision provider logins**
+
+API-key providers are injected from the one secrets file. The Claude Code
+subscription requires a one-time interactive login on the VM:
+
+```bash
+# API keys: inject/verify (no browser)
+omni-login --project <product> --provider kimi
+
+# Claude subscription: interactive OAuth; follow the printed tunnel/device-code flow
+omni-login --project <product> --provider claude
+```
+
+Kimi's "login" is the Kimi Code API key; no browser is involved. Claude Code
+credentials stay in the VM user profile, never in the one secrets file or the
+repository.
+
 **Rules**
 
 - `--dry-run`/plan first; explicit approval for apply.
@@ -607,6 +686,10 @@ omni-provision --spec project.yaml \
 - Snapshot after provisioning and before autonomous runs.
 - Proxmox is the default provider; the host VM option uses the same bootstrap and
   guarantees.
+- Claude OAuth tokens are never in the one secrets file, cloud-init, git, logs,
+  or argv; they live in the VM user profile. Protect VM snapshots.
+- Kimi "login" is an API key from the Kimi Code Console, not a browser OAuth
+  session.
 
 This is a planned feature; no provisioning script exists in Omni yet.
 
@@ -618,6 +701,7 @@ This is a planned feature; no provisioning script exists in Omni yet.
 |---|---|
 | Isolation | One container per project inside a VM; no host home, no Docker socket, no `--privileged` |
 | Secrets | One file outside the repo, mode 600, never committed; scoped, injected at runtime; rotate; never in repo/prompts/logs/cloud-init/argv |
+| Provider auth | API keys from the one secrets file; Claude Code OAuth is a one-time interactive login in the VM user profile; OAuth tokens never in repo/cloud-init; protect VM snapshots |
 | Network | Egress allowlist; block LAN, metadata, Proxmox API; no host network |
 | Remote | Tailscale or Cloudflare Access with MFA; no public Proxmox/OpenCode |
 | GitHub | Scoped deploy key/token; protected branches; PR-only; no force-push |
@@ -688,6 +772,10 @@ This is a planned feature; no provisioning script exists in Omni yet.
 - [ ] The single secrets file is outside the repo, mode 600, untracked; the
       provisioning script rejects a tracked or world-readable file.
 - [ ] No secret appears in cloud-init, the spec, logs, argv, or the repository.
+- [ ] Kimi is authenticated with `KIMI_API_KEY` and verified without a browser
+      login.
+- [ ] If Claude is used, the one-time Claude CLI OAuth login works on the VM;
+      no OAuth token is in the repo or the one secrets file.
 - [ ] A VM snapshot/restore is tested.
 - [ ] No release/tag/main merge happens without explicit human approval.
 
@@ -701,6 +789,9 @@ This is a planned feature; no provisioning script exists in Omni yet.
 | Four-repo registry and orchestrator flow | Current |
 | Per-project tiers via project-local agents | Current (manual); helper planned |
 | Kimi T1 / DeepSeek T2/T3 / Seedream image agent | Current |
+| Kimi API-key provider in the VM | Current; fully automatable |
+| Claude Code subscription on the VM | Design; one-time interactive OAuth login |
+| `omni-login` post-provision provider step | Planned |
 | VM placement: Proxmox default / host VM option | Design; provisioning manual |
 | Docker/VM sandbox | Design; provisioning manual |
 | Single never-committed secrets file | Design; enforced by provisioning script (planned) |
@@ -889,3 +980,8 @@ The provisioning script reads this file locally, verifies `600`, verifies it is
 not inside a git worktree or tracked by git, and injects the values into the VM
 runtime store over SSH. The file itself is never copied into the project
 repository or cloud-init.
+
+> **Claude OAuth note:** the template above is for API keys/tokens only. Claude
+> Code subscription credentials are produced by the interactive Claude CLI login
+> in the VM user profile (keychain/`~/.claude`); they are never stored in this
+> file, the repository, or cloud-init.

@@ -116,19 +116,44 @@ docs/
 
 ## 5. Environments: VM and containers
 
-### 5.1 Recommended topology
+### 5.1 VM placement: Proxmox default, host VM optional
 
-- **One Proxmox VM** (or a host hypervisor VM) as the Docker host.
+**Default: a Proxmox VM.** Use it as the Docker host; it is always on, snapshot-
+and backup-capable, and reachable through Proxmox plus Tailscale/Cloudflare.
+This is the recommended placement for autonomous or 24/7 work.
+
+**Option: a VM on your host computer.** KVM/QEMU (`virt-manager`, GNOME Boxes),
+VirtualBox, or VMware all work. The guest baseline is identical. The differences
+are operational:
+
+| Placement | Default? | Always on | Remote access | Best for |
+|---|---|---|---|---|
+| Proxmox VM | **Yes** | Yes | Tailscale/Cloudflare; Proxmox API | Autonomous/24-7 factory |
+| Host hypervisor VM | Option | Only while the host is on/awake | Same tunnels; depends on host uptime | Local testing, occasional builds |
+| Bare host container | Not recommended for autonomy | Host-dependent | Host-dependent | Trusted, short experiments |
+
+Remote access is **not** fundamentally harder on a host VM: Tailscale or a
+Cloudflare Tunnel works from the guest in both cases. The real constraint is the
+host staying powered, connected, and not sleeping; a laptop is a poor 24/7 host.
+For non-stop work, prefer Proxmox.
+
+Regardless of placement:
+
+- **One VM as the Docker host.**
 - **One container per project**; clone all four repositories inside.
 - **No container per repository** and **no VM per repository**.
 - Optional: one ephemeral container per task for extra isolation.
+
+The provisioning contract uses `provider: proxmox | host`; the same bootstrap
+runs after the VM exists.
 
 ### 5.2 VM baseline
 
 - Ubuntu LTS, 4–8 vCPU, 16–32 GB RAM, 100+ GB disk.
 - Dedicated `builder` user; SSH key only; no root login; UFW.
 - Docker or rootless Podman; git; language toolchains; OpenCode; Omni.
-- Proxmox snapshot after provisioning and before autonomous runs.
+- Snapshot after provisioning and before autonomous runs (Proxmox snapshot, or
+  the host hypervisor snapshot/checkpoint).
 
 ### 5.3 Container hardening
 
@@ -173,10 +198,12 @@ requirements, decisions, QA, and release notes.
 
 ### 6.3 Provision the VM
 
-- Clone/import an Ubuntu cloud image or template in Proxmox.
+- Provision on **Proxmox (default)** or on a **host hypervisor VM** (option);
+  use the same Ubuntu baseline in both cases.
 - Set hostname, user `builder`, SSH key, CPU/RAM/disk.
 - Install Docker/Podman, git, OpenCode, Omni, and the project toolchains.
-- Take a snapshot: `qm snapshot <vmid> post-provision`.
+- Take a snapshot (`qm snapshot <vmid> post-provision` on Proxmox; the equivalent
+  checkpoint on the host hypervisor).
 - Install remote access (section 10).
 
 ### 6.4 Create the project root
@@ -215,11 +242,23 @@ Validate the registry before running agents.
 
 Create `.omni/tiers.json` and the project-local agent copies (section 7).
 
-### 6.8 Inject secrets
+### 6.8 Inject secrets from the one secrets file
 
-Place model keys, GitHub token/deploy key, and access tokens in a local
-secrets file (mode 600, gitignored) or a secret manager. Inject them into the
-project container at runtime. Never bake them into the image or repository.
+Use exactly **one secrets file**, created by the operator, that is **never
+committed to any repository** (section 11.1). The provisioning script reads it
+locally, validates its permissions, and injects the required values into the
+VM/container runtime environment over SSH.
+
+- Keep the file outside the project worktree (for example
+  `~/.config/omni/<product>.secrets`), mode `600`, owner-only.
+- Never put it in the spec, cloud-init, the repository, logs, shell history, or
+  command-line arguments; only its path is passed to the script.
+- The script must refuse a world-readable file, a file inside a git worktree, or
+  a file tracked by git.
+- Inject into the VM runtime store (fish conf with mode 600, or container env),
+  never into the project repository.
+- Rotate by updating the file, re-running the inject step, and restarting
+  OpenCode.
 
 ### 6.9 Configure access
 
@@ -475,42 +514,99 @@ Host omni-vm
 
 Goal: one command creates the VM/container and bootstraps the project.
 
+### 11.1 The one secrets file (never in the repo)
+
+There is exactly **one** secrets file per operator or project. It is supplied to
+the provisioning script by path and is **never committed to any repository**.
+
+- **Location:** outside the project worktree, for example
+  `~/.config/omni/<product>.secrets`, or a secret-manager export. If it must live
+  under a project directory for convenience, git-ignore it and let the script
+  verify it is not tracked; outside is safer.
+- **Permissions:** `600`, owner only. The script refuses group/world-readable
+  files.
+- **Contents (environment-variable names only):**
+  - model providers used by the project: `KIMI_API_KEY`,
+    `OPENCODE_ZEN_API_KEY`, optional `XIAOMI_MIMO_API_KEY`, and any other
+    policy-approved provider key;
+  - `GITHUB_TOKEN` (scoped) or `GITHUB_DEPLOY_KEY_PATH` for the four repos;
+  - `PROXMOX_VE_ENDPOINT` and `PROXMOX_VE_API_TOKEN` (least-privilege, not root);
+  - `TAILSCALE_AUTH_KEY` or `CLOUDFLARE_TUNNEL_TOKEN`;
+  - notification credentials such as `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`
+    (or Gotify/Telegram/Discord equivalents).
+- **Handling rules:** the script reads values locally and injects them into the
+  VM/container at runtime over SSH. Values never appear in cloud-init, the spec,
+  the repository, logs, shell history, or argv. Only the file path is an argument.
+- **Refusal checks:** file missing, mode not `600`, inside a git worktree, or
+  tracked by git → stop before creating anything.
+- **Rotation:** update the file, re-run the inject step, restart OpenCode.
+
+Defense-in-depth `.gitignore` entries, even though the file should live outside
+the repo:
+
+```gitignore
+.env.local
+*.secrets
+omni.secrets
+secrets/
+```
+
 **Inputs**
 
-- `project.yaml` (non-secret): product, stack, repositories, tiers, VM specs,
-  access choice.
-- `.env.local` (mode 600, gitignored) or secret manager: model keys, GitHub
-  scoped token/deploy key, Tailscale/Cloudflare token.
-- Proxmox API token with VM clone/config/datastore permissions (not root).
+- `project.yaml` (non-secret): product, stack, repositories, tiers, VM specs
+  (`provider: proxmox | host`), access choice.
+- **One secrets file** outside the repo (section 11.1): model keys, GitHub
+  scoped token/deploy key, Proxmox API token, Tailscale/Cloudflare token,
+  notification credentials.
+- Proxmox API token with VM clone/config/datastore permissions (not root), or
+  the host hypervisor connection details, depending on `provider`.
 
 **Command**
 
 ```bash
-omni-provision --spec project.yaml --secrets .env.local \
-  --proxmox <host> --dry-run
+omni-provision --spec project.yaml \
+  --secrets ~/.config/omni/<product>.secrets \
+  --provider proxmox --dry-run
+```
+
+For a host hypervisor VM:
+
+```bash
+omni-provision --spec project.yaml \
+  --secrets ~/.config/omni/<product>.secrets \
+  --provider host --dry-run
 ```
 
 **Steps**
 
-1. Validate the spec and secrets presence.
-2. Clone the VM template; set CPU/RAM/disk/hostname/SSH key via cloud-init.
+1. Validate the spec, the single secrets file, its `600` mode, and that it is
+   not tracked by git.
+2. Create/clone the VM on `provider` (Proxmox default, or host hypervisor);
+   set CPU/RAM/disk/hostname/SSH key. No secrets in cloud-init.
 3. Boot and wait for SSH.
 4. Install Docker/Podman, OpenCode, Omni, toolchains.
-5. Clone the four repositories with the scoped identity.
-6. Write the registry, per-project tiers, and worktrees.
-7. Install/configure Tailscale or Cloudflare Tunnel.
-8. Start/register the control plane.
-9. Run verification (`opencode debug agent`, git status, health).
-10. Take a Proxmox snapshot.
-11. Print the SSH/Tailscale name and next steps.
+5. Inject the secrets into the VM runtime store over SSH; never write them to
+   the project repository.
+6. Clone the four repositories with the scoped identity.
+7. Write the registry, per-project tiers, and worktrees.
+8. Install/configure Tailscale or Cloudflare Tunnel.
+9. Start/register the control plane.
+10. Run verification (`opencode debug agent`, git status, health).
+11. Take a snapshot/checkpoint.
+12. Print the SSH/Tailscale name and next steps.
 
 **Rules**
 
 - `--dry-run`/plan first; explicit approval for apply.
 - Idempotent: verify/update an existing VM instead of duplicating.
-- Secrets never in cloud-init, the spec, git, or logs; post-boot injection only.
+- Secrets never in cloud-init, the spec, git, logs, or argv; post-boot injection
+  only, from the one file.
+- The script refuses a missing, world-readable, in-repo, or git-tracked secrets
+  file.
 - Scoped GitHub identity; no org admin.
 - Snapshot after provisioning and before autonomous runs.
+- Proxmox is the default provider; the host VM option uses the same bootstrap and
+  guarantees.
 
 This is a planned feature; no provisioning script exists in Omni yet.
 
@@ -521,7 +617,7 @@ This is a planned feature; no provisioning script exists in Omni yet.
 | Area | Rule |
 |---|---|
 | Isolation | One container per project inside a VM; no host home, no Docker socket, no `--privileged` |
-| Secrets | Scoped, injected at runtime, mode 600/env only; rotate; never in repo/prompts/logs/cloud-init |
+| Secrets | One file outside the repo, mode 600, never committed; scoped, injected at runtime; rotate; never in repo/prompts/logs/cloud-init/argv |
 | Network | Egress allowlist; block LAN, metadata, Proxmox API; no host network |
 | Remote | Tailscale or Cloudflare Access with MFA; no public Proxmox/OpenCode |
 | GitHub | Scoped deploy key/token; protected branches; PR-only; no force-push |
@@ -589,6 +685,9 @@ This is a planned feature; no provisioning script exists in Omni yet.
 - [ ] A completion notification is received for done/blocked.
 - [ ] The VM is reachable via Tailscale or Cloudflare Access; no public ports.
 - [ ] No host secrets or host home are mounted in the container.
+- [ ] The single secrets file is outside the repo, mode 600, untracked; the
+      provisioning script rejects a tracked or world-readable file.
+- [ ] No secret appears in cloud-init, the spec, logs, argv, or the repository.
 - [ ] A VM snapshot/restore is tested.
 - [ ] No release/tag/main merge happens without explicit human approval.
 
@@ -602,7 +701,9 @@ This is a planned feature; no provisioning script exists in Omni yet.
 | Four-repo registry and orchestrator flow | Current |
 | Per-project tiers via project-local agents | Current (manual); helper planned |
 | Kimi T1 / DeepSeek T2/T3 / Seedream image agent | Current |
+| VM placement: Proxmox default / host VM option | Design; provisioning manual |
 | Docker/VM sandbox | Design; provisioning manual |
+| Single never-committed secrets file | Design; enforced by provisioning script (planned) |
 | Tailscale/Cloudflare access | Design; setup manual |
 | Control plane task ledger/dashboard/notifications | Planned |
 | One-command provisioning | Planned |
@@ -754,3 +855,37 @@ Git cannot create refs or worktrees when the filesystem is full. Keep at least
 10–15% free on the VM and on any host filesystem that holds repositories,
 worktrees, snapshots, or model caches. Alert at 80% and stop autonomous runs at
 90%. A full disk is a hard failure, not a warning.
+
+## Appendix I — Secrets file template
+
+Path: `~/.config/omni/<product>.secrets` (outside the repo), mode `600`.
+Names only; values come from the secret manager.
+
+```dotenv
+# Model providers (policy-approved only)
+KIMI_API_KEY=<from secret manager>
+OPENCODE_ZEN_API_KEY=<from secret manager>
+XIAOMI_MIMO_API_KEY=<from secret manager>   # optional
+
+# GitHub (scoped to the four repos; never org admin)
+GITHUB_TOKEN=<from secret manager>
+# or: GITHUB_DEPLOY_KEY_PATH=<path to deploy key>
+
+# Proxmox (least privilege; clone/config/datastore only)
+PROXMOX_VE_ENDPOINT=<from secret manager>
+PROXMOX_VE_API_TOKEN=<from secret manager>
+
+# Remote access (one of)
+TAILSCALE_AUTH_KEY=<from secret manager>
+# or: CLOUDFLARE_TUNNEL_TOKEN=<from secret manager>
+
+# Notifications (optional)
+NTFY_URL=<from secret manager>
+NTFY_TOPIC=<from secret manager>
+NTFY_TOKEN=<from secret manager>
+```
+
+The provisioning script reads this file locally, verifies `600`, verifies it is
+not inside a git worktree or tracked by git, and injects the values into the VM
+runtime store over SSH. The file itself is never copied into the project
+repository or cloud-init.

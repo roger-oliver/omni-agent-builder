@@ -16,7 +16,7 @@ Implemented in this repo:
 - `.omni/repo-registry.schema.json`: JSON schema for validating the registry
 - Omni policies under `.omni/` (autonomy, stack, dependency, GitHub, decision-log, model-allocation, legacy-analysis)
 - Shared anti-hallucination and operating contract: `.omni/agent-operating-contract.md`
-- 41 OpenCode agent prompt files under `.opencode/agent/`
+- 42 OpenCode agent prompt files under `.opencode/agent/`
 - 21 reusable OpenCode skills under `.opencode/skills/`
 - Global setup scripts under `scripts/` (installer + interactive project setup for bash and fish)
 - `docs/vocabulary.md` (shared jargon glossary) and `docs/agent-skill-audit-2026-09-28.md` (revision tracking)
@@ -44,9 +44,13 @@ What the installer does:
 | Step | Target |
 |------|--------|
 | Copy setup scripts | `~/.config/opencode/setup-omni-project.{sh,fish}` |
+| Copy bootstrap scripts | `~/.config/opencode/omni-init.py`, `omni-set-tiers.py`, `omni-tier-agents.json` |
+| Copy permission tooling | `~/.config/opencode/omni-refresh-permissions.py`, `autonomy-map.json` |
 | Copy registry schema | `~/.config/opencode/instructions/repo-registry.schema.json` (only if missing) |
 | Create PATH links | `~/.local/bin/setup-omni` → bash script |
 | | `~/.local/bin/setup-omni.fish` → fish script |
+| | `~/.local/bin/omni-init` → `omni-init.py` |
+| | `~/.local/bin/omni-set-tiers` → `omni-set-tiers.py` |
 | Check PATH | warns if `~/.local/bin` is not on `PATH` |
 
 Then create any new project:
@@ -69,6 +73,37 @@ my-project/
     ├── orchestrator.config.json
     └── repo-registry.schema.json
 ```
+
+### Project bootstrap (`omni-init`) — multi-project operating model
+
+The newer bootstrap path is documented in
+[`docs/omni-multi-project-operating-model.md`](docs/omni-multi-project-operating-model.md).
+It bootstraps a project directory containing `decision_logs/`, `backend/`,
+`frontend/`, `ui_ux/`, `.omni/`, `.omni-local/` (operator secrets, mode 700,
+untracked), `.opencode/agent/` (project-local tiered agents), and `.worktrees/`.
+
+Prepare `.omni-local/env` (key names; never commit) and existing SSH key pairs
+under `.omni-local/ssh/` first. `omni-init` **never generates keys** and never
+writes secret values to the project.
+
+```bash
+# Dry-run first (default): validates answers, secrets, ports, and execution doc
+omni-init /path/to/project --answers answers.json --skip-vm --skip-repos --skip-ports
+
+# Apply on a ready base VM (first slice; VM creation provider is not implemented yet)
+omni-init /path/to/project --answers answers.json --skip-vm --apply
+
+# Refresh/verify only the project-local agents and T1/T2/T3 model assignments
+omni-set-tiers /path/to/project --check
+```
+
+`omni-init --apply` scaffolds `.omni/project.yaml`, `.omni/tiers.json`,
+`.omni/orchestrator.config.json`, `opencode.json` permissions, and 42
+project-local agent files. The execution-ready document
+(`decision_logs/docs/execution/<feature>.md`) must have no unresolved
+`Open Questions` before the owner says `go`. Without `--skip-vm`, `--apply`
+currently stops with "VM creation provider is not implemented yet"; use
+`--skip-vm` on a ready base VM until that slice lands.
 
 ## Design Principles
 
@@ -104,7 +139,11 @@ my-project/
 │   ├── apply-repo-security.sh         # Branch protection + repo hardening
 │   ├── check-permissions.py           # Permission map validator (CI)
 │   ├── autonomy-map.json              # Canonical development-autonomy bash map
-│   └── omni-refresh-permissions.py    # Generates project-scoped permissions
+│   ├── omni-refresh-permissions.py    # Generates project-scoped permissions
+│   ├── omni-init.py                   # Project bootstrap/validation CLI
+│   ├── omni-set-tiers.py              # Copies project agents; applies tier models
+│   └── omni-tier-agents.json          # T1/T2/T3/image agent manifest
+├── tests/                             # unittest coverage for bootstrap scripts
 ├── SECURITY.md                        # Vulnerability reporting + contribution rules
 ├── .github/
 │   ├── workflows/validate.yml         # PR CI gate (structure + secret scan)
@@ -130,7 +169,7 @@ my-project/
 │   └── legacy-analysis-policy.md
 └── .opencode/
     ├── agent/
-    │   └── 41 agent prompt files
+    │   └── 42 agent prompt files
     └── skills/
         └── 21 reusable skill folders
 ```

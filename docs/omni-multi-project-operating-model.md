@@ -1,7 +1,9 @@
 # Omni Multi-Project Operating Model
 
-**Status:** Draft v0.1 — 2026-12-11  
-**Applies to:** Omni `v0.5.0` development (develop `6bc78dd`), 42 agents, 21 skills  
+**Status:** Draft v0.2 — 2026-12-20
+
+**Applies to:** Omni `v0.5.0` development (develop `6bc78dd`), 42 agents, 21 skills
+
 **Audience:** product owner/operator, Omni orchestrator, specialist agents
 
 This document describes how to run Omni as a multi-project software factory on a
@@ -9,6 +11,8 @@ single VM: four repositories per product, per-project model tiers, sandboxed
 execution, remote access, and monitoring/completeness reporting.
 
 It separates **current capabilities** from **planned control-plane features**.
+
+> **Implementation status (2026-12-20):** the project-side first slice is implemented in this branch — `scripts/omni-init.py`, `scripts/omni-set-tiers.py`, `scripts/omni-tier-agents.json`, installer links, and unittest coverage. It bootstraps and validates a project on a ready base VM via `omni-init --skip-vm`. Base-VM/project-container provisioning, public-key installation, persistent VM environment, the `omni-open` wrapper, remote-access instructions, and `omni-control` remain planned.
 
 ---
 
@@ -645,25 +649,42 @@ Host omni-vm
 
 ---
 
-## 11. Project bootstrap and provisioning (planned)
+## 11. Project bootstrap and provisioning (first slice implemented; full VM/container provisioning planned)
 
 Goal: one global command, `omni-init`, creates/uses the base Omni VM, creates
 the project container (or VM), and bootstraps the project.
 
+**First slice implemented:** `omni-init` + `omni-set-tiers` run on a ready base
+VM (`--skip-vm`). They validate answers, `.omni-local/` secrets and existing SSH
+keys, ports, and execution-ready documents, then scaffold `.omni/`, permissions,
+project-local tiered agents, and optionally clone the four repos. VM creation,
+project containers, `--vm-per-project`, public-key installation, persistent VM
+environment, `omni-open`, remote-access instructions, and `omni-control` are
+planned.
+
 ### 11.1 One script: `omni-init`
 
 `omni-init` is installed globally with Omni; there is **no dedicated bootstrap
-repository**. It runs on the operator machine and supports `--dry-run`.
+repository**. It runs on the operator machine and is a dry-run unless `--apply`
+is passed.
 
 ```bash
+# Current first slice on a ready base VM:
+omni-init /path/to/project --answers answers.json --skip-vm --dry-run
+omni-init /path/to/project --answers answers.json --skip-vm --apply
+
+# Refresh/verify project-local agents and per-project tiers:
+omni-set-tiers /path/to/project --check
+
+# Design targets once provisioning lands:
 omni-init --provider proxmox --project <product> --dry-run
 omni-init --provider local   --project <product> --dry-run
-# optional hard isolation:
+# optional hard isolation (planned):
 omni-init --provider proxmox --vm-per-project --project <product>
 ```
 
-It asks the questions in section 6.1 once, validates the items in section 6.2,
-and refuses to start agents if anything is missing.
+It asks the questions in section 6.1 once (or reads `--answers`), validates the
+items in section 6.2, and refuses to start agents if anything is missing.
 
 ### 11.2 Inputs
 
@@ -679,6 +700,11 @@ and refuses to start agents if anything is missing.
 - execution-ready documents in `decision_logs` and the owner's "go".
 
 ### 11.3 Steps
+
+**First slice status:** step 1 and the project-file parts of step 5 are
+implemented; steps 2–4, key installation/persistent environment in step 6, and
+steps 7–10 remain planned. Ports are bind-checked (not yet reserved in a shared
+ledger), and repository cloning is optional via `--skip-repos`.
 
 1. Validate the answers, secrets, keys, ports, repositories, deploy targets, and
    execution-ready documents (no Open Questions).
@@ -719,7 +745,8 @@ and refuses to start agents if anything is missing.
 - backups and VM snapshots contain it: protect them; rotate/remove at project
   end; an external encrypted vault is optional via `--secrets-dir`;
 - the script does **not** generate SSH keys: the operator provides existing
-  keys; public keys are installed on reachable dev/prod targets by the script.
+  keys; installing public keys on reachable dev/prod targets is part of the
+  planned provisioning slice (the first slice validates the existing pairs).
 
 ### 11.5 GitHub identity
 
@@ -754,7 +781,10 @@ and refuses to start agents if anything is missing.
 - Snapshot after provisioning and before autonomous runs.
 - Proxmox API token is preferred; root SSH is a fallback. Local VM uses
   KVM/libvirt (`virt-install` + cloud image).
-- This is a planned feature; no `omni-init` script exists in Omni yet.
+- First slice implemented: `scripts/omni-init.py` and
+  `scripts/omni-set-tiers.py` (project bootstrap on a ready base VM, with
+  `--skip-vm`); VM/container provisioning and the remaining provisioning steps
+  are still planned.
 
 ---
 
@@ -882,21 +912,21 @@ and refuses to start agents if anything is missing.
 |---|---|
 | 42 agents, 21 skills | Current |
 | Four-repo registry and orchestrator flow | Current |
-| Per-project tiers via project-local agents | Current (manual); `omni-set-tiers` planned |
+| Per-project tiers via project-local agents | Current — `scripts/omni-set-tiers.py` |
 | Kimi T1 / DeepSeek T2/T3 / Seedream image agent | Current |
 | Kimi/Zen/MiMo API keys | Current |
 | Claude via Zen (no Claude Code OAuth) | Design; policy exception if used |
 | Local models | Excluded |
-| Base Omni VM + project containers | Design; `omni-init` planned |
+| Base Omni VM + project containers | Design; `omni-init` first slice bootstraps on ready base VM; VM/container provisioning planned |
 | Local VM (KVM/libvirt) option | Design |
 | Proxmox API token / SSH fallback | Proxmox SSH works; API token pending |
-| In-clone `.omni-local/` with existing SSH keys | Design; enforced by `omni-init` planned |
-| GitHub fine-grained PAT | Current/manual |
-| Execution-ready docs + "go" + no-questions | Design; `omni-init` planned |
-| Ports, deploy targets, persistent VM env | Design |
-| Remote access (Tailscale/Cloudflare) | Operator-configured; `omni-init` prints steps |
+| In-clone `.omni-local/` with existing SSH keys | First slice validates modes, existing keys, untracked files, and git exclusion; target key installation planned |
+| GitHub fine-grained PAT | Current/manual; `--check-network` validates |
+| Execution-ready docs + "go" + no-questions | First slice validates docs/Open Questions; "go" is the owner workflow |
+| Ports, deploy targets, persistent VM env | Partial — ports and deploy targets validated/written; persistent VM env planned |
+| Remote access (Tailscale/Cloudflare) | Design; operator-configured; printed instructions planned |
 | Control plane task ledger/dashboard/notifications | Planned |
-| One-command `omni-init` | Planned |
+| One-command `omni-init` | First slice implemented (project bootstrap on ready base VM); full provisioning planned |
 | Automated completeness dashboard | Planned |
 
 ---

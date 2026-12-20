@@ -259,6 +259,18 @@ omni-refresh-permissions . --check    # report drift
 
 The generator allows the project directory, every registered repo, the clone base path, the worktree root, and `/tmp/opencode` — no project or infrastructure names are hardcoded. Restart OpenCode after regenerating.
 
+## 3.2 Project bootstrap (`omni-init`)
+
+On a ready base VM, `omni-init` validates a project and scaffolds the registry, permissions, and project-local tiered agents. Prepare `.omni-local/env` and existing deploy keys under `.omni-local/ssh/` first (mode 700/600; never commit them). Dry-run is the default:
+
+```bash
+omni-init /path/to/project --answers answers.json --skip-vm --dry-run
+omni-init /path/to/project --answers answers.json --skip-vm --apply
+omni-set-tiers /path/to/project --check
+```
+
+`--apply` writes `.omni/project.yaml`, `.omni/orchestrator.config.json`, `.omni/tiers.json`, `opencode.json` permissions, and 42 project-local agents; the execution-ready document in `decision_logs/docs/execution/` must have no unresolved `Open Questions`. VM/container provisioning is not implemented yet: `--apply` without `--skip-vm` stops with a clear message. See `docs/omni-multi-project-operating-model.md`.
+
 ## 4. Optional Playwright MCP
 
 Add this manually only when you want browser/UI validation:
@@ -275,9 +287,9 @@ Add this manually only when you want browser/UI validation:
 }
 ```
 
-## 5. Register product repositories
+## 5. Register product repositories (legacy `setup-omni` path)
 
-Copy the example registry:
+For new multi-project setups, prefer `omni-init` (section 3.2). To register repositories manually, copy the example registry:
 
 ```text
 .omni/orchestrator.config.example.json -> .omni/orchestrator.config.json

@@ -1,0 +1,52 @@
+{
+  "t1": [
+    "business-interpreter",
+    "use-case-modeler",
+    "requirements-writer",
+    "solution-architect",
+    "data-schema-modeler",
+    "api-contract-designer",
+    "ui-ux-designer",
+    "legacy-python-analyst",
+    "legacy-csharp-analyst",
+    "sast-scanner",
+    "dast-tester",
+    "dependency-auditor",
+    "pr-validator",
+    "privacy-compliance-reviewer"
+  ],
+  "t2": [
+    "prioritization-agent",
+    "frontend-vue-engineer",
+    "frontend-react-engineer",
+    "backend-rust-engineer",
+    "backend-python-engineer",
+    "backend-csharp-engineer",
+    "unit-test-generator",
+    "schema-extractor",
+    "integration-tester",
+    "e2e-test-engineer",
+    "load-simulator",
+    "qa-validator",
+    "uat-mimic",
+    "accessibility-auditor",
+    "pipeline-engineer",
+    "infra-engineer",
+    "local-env-engineer",
+    "rollback-manager",
+    "release-manager",
+    "data-migration-engineer",
+    "logging-strategist",
+    "alerting-monitor",
+    "technical-writer"
+  ],
+  "t3": [
+    "omni-orchestrator",
+    "codebase-explorer",
+    "traceability-keeper",
+    "github-operator"
+  ],
+  "image": [
+    "web-image-generator"
+  ]
+}

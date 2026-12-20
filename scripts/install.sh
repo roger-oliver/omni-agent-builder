@@ -9,9 +9,17 @@
 # Installs to:
 #   ~/.config/opencode/setup-omni-project.sh
 #   ~/.config/opencode/setup-omni-project.fish
+#   ~/.config/opencode/omni-init.py
+#   ~/.config/opencode/omni-set-tiers.py
+#   ~/.config/opencode/omni-tier-agents.json
+#   ~/.config/opencode/omni-refresh-permissions.py
+#   ~/.config/opencode/autonomy-map.json
 #   ~/.config/opencode/instructions/repo-registry.schema.json  (if missing)
 #   ~/.local/bin/setup-omni        -> setup-omni-project.sh
 #   ~/.local/bin/setup-omni.fish   -> setup-omni-project.fish
+#   ~/.local/bin/omni-init         -> omni-init.py
+#   ~/.local/bin/omni-set-tiers    -> omni-set-tiers.py
+#   ~/.local/bin/omni-refresh-permissions -> omni-refresh-permissions.py
 
 set -euo pipefail
 
@@ -30,7 +38,7 @@ echo ""
 print_info "Repo: $REPO_DIR"
 
 # Validate source files exist
-for f in setup-omni-project.sh setup-omni-project.fish; do
+for f in setup-omni-project.sh setup-omni-project.fish omni-init.py omni-set-tiers.py omni-tier-agents.json omni-refresh-permissions.py autonomy-map.json; do
     if [ ! -f "$REPO_DIR/scripts/$f" ]; then
         print_error "Missing: $REPO_DIR/scripts/$f"
         exit 1
@@ -65,11 +73,21 @@ install -m 644 "$REPO_DIR/scripts/autonomy-map.json" "$DEST/autonomy-map.json"
 ln -sfn "$DEST/omni-refresh-permissions.py" "$BIN_DIR/omni-refresh-permissions"
 print_success "Installed omni-refresh-permissions + autonomy-map.json"
 
+# Project bootstrap + per-project tiers
+install -m 755 "$REPO_DIR/scripts/omni-init.py" "$DEST/omni-init.py"
+install -m 755 "$REPO_DIR/scripts/omni-set-tiers.py" "$DEST/omni-set-tiers.py"
+install -m 644 "$REPO_DIR/scripts/omni-tier-agents.json" "$DEST/omni-tier-agents.json"
+ln -sfn "$DEST/omni-init.py" "$BIN_DIR/omni-init"
+ln -sfn "$DEST/omni-set-tiers.py" "$BIN_DIR/omni-set-tiers"
+print_success "Installed omni-init + omni-set-tiers + omni-tier-agents.json"
+
 # PATH entry points
 ln -sfn "$DEST/setup-omni-project.sh"  "$BIN_DIR/setup-omni"
 ln -sfn "$DEST/setup-omni-project.fish" "$BIN_DIR/setup-omni.fish"
 print_success "Linked $BIN_DIR/setup-omni"
 print_success "Linked $BIN_DIR/setup-omni.fish"
+print_success "Linked $BIN_DIR/omni-init"
+print_success "Linked $BIN_DIR/omni-set-tiers"
 
 # PATH check
 case ":$PATH:" in
@@ -88,6 +106,8 @@ echo ""
 print_success "Install complete!"
 echo ""
 echo "Usage (from any project directory):"
-echo "  setup-omni            # bash/zsh"
-echo "  setup-omni.fish       # fish"
+echo "  omni-init             # bootstrap a project on a ready base VM (dry-run default)"
+echo "  omni-set-tiers        # copy/refresh project agents and apply .omni/tiers.json"
+echo "  setup-omni            # legacy registry setup (bash/zsh)"
+echo "  setup-omni.fish       # legacy registry setup (fish)"
 echo ""

@@ -7,19 +7,19 @@ This project intentionally does not create or modify `opencode.json` automatical
 Set these outside the repo, for example in your shell profile, secret manager, or process environment:
 
 ```text
-GITHUB_TOKEN
-XIAOMI_MIMO_API_KEY
+KIMI_API_KEY
 OPENCODE_ZEN_API_KEY
+GITHUB_TOKEN
+# Optional:
+XIAOMI_MIMO_API_KEY
 ```
 
 Notes:
 
-- `GITHUB_TOKEN` is used for GitHub API operations.
-- SSH keys are still used for Git clone/fetch/push.
+- `GITHUB_TOKEN` is used for GitHub API operations only; SSH keys handle Git clone/fetch/push.
 - `KIMI_API_KEY` authenticates the `kimi-code` provider (Kimi Code plan, used for `kimi-code/k3.1-pro`).
-- `OPENCODE_ZEN_API_KEY` authenticates `opencode/deepseek-v4.1-flash` (T2/T3) and the Seedream 5.5 image model.
-- `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider; MiMo is retained for optional/manual use only, not the current T1/T2/T3 allocation.
-- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (T2/T3 and Seedream 5.5 image generation).
+- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (`opencode/deepseek-v4.1-flash` for T2/T3 and Seedream 5.5 image generation).
+- `XIAOMI_MIMO_API_KEY` is optional and authenticates the `mimo` provider; MiMo is retained for optional/manual use only, not the current T1/T2/T3 allocation.
 - Do not commit real secret values.
 
 ## 2. Model IDs
@@ -259,6 +259,18 @@ omni-refresh-permissions . --check    # report drift
 
 The generator allows the project directory, every registered repo, the clone base path, the worktree root, and `/tmp/opencode` — no project or infrastructure names are hardcoded. Restart OpenCode after regenerating.
 
+## 3.2 Project bootstrap (`omni-init`)
+
+On a ready base VM, `omni-init` validates a project and scaffolds the registry, permissions, and project-local tiered agents. Prepare `.omni-local/env` and existing deploy keys under `.omni-local/ssh/` first (mode 700/600; never commit them). Dry-run is the default:
+
+```bash
+omni-init /path/to/project --answers answers.json --skip-vm --dry-run
+omni-init /path/to/project --answers answers.json --skip-vm --apply
+omni-set-tiers /path/to/project --check
+```
+
+`--apply` writes `.omni/project.yaml`, `.omni/orchestrator.config.json`, `.omni/tiers.json`, `opencode.json` permissions, and 42 project-local agents; the execution-ready document in `decision_logs/docs/execution/` must have no unresolved `Open Questions`. VM/container provisioning is not implemented yet: `--apply` without `--skip-vm` stops with a clear message. See `docs/omni-multi-project-operating-model.md`.
+
 ## 4. Optional Playwright MCP
 
 Add this manually only when you want browser/UI validation:
@@ -275,9 +287,9 @@ Add this manually only when you want browser/UI validation:
 }
 ```
 
-## 5. Register product repositories
+## 5. Register product repositories (legacy `setup-omni` path)
 
-Copy the example registry:
+For new multi-project setups, prefer `omni-init` (section 3.2). To register repositories manually, copy the example registry:
 
 ```text
 .omni/orchestrator.config.example.json -> .omni/orchestrator.config.json

@@ -230,11 +230,19 @@ class OmniVmTest(unittest.TestCase):
     def test_example_and_bootstrap_are_project_agnostic(self):
         example = json.loads((ROOT / "config" / "omni-vm.example.json").read_text())
         self.assertEqual(example["vm"]["name"], "omni-01")
-        self.assertEqual(example["vm"]["disk_gb"], 500)
-        self.assertNotIn("locateflow", json.dumps(example).lower())
+        self.assertEqual(example["vm"]["disk_gb"], 100)
+        example_text = json.dumps(example).lower()
+        self.assertNotIn("locateflow", example_text)
+        self.assertNotIn("192.168.69", example_text)
+        self.assertNotIn("pve-01-xeon", example_text)
         bootstrap = (ROOT / "scripts" / "omni-vm-bootstrap.sh").read_text().lower()
         self.assertNotIn("locateflow", bootstrap)
         self.assertNotIn("locateflow_project", bootstrap)
+        project_example = json.loads(
+            (ROOT / "config" / "projects" / "example-project.example.json").read_text()
+        )
+        self.assertEqual(project_example["project"], "example-product")
+        self.assertNotIn("locateflow", json.dumps(project_example).lower())
 
 
 if __name__ == "__main__":

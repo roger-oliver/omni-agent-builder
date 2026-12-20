@@ -24,24 +24,166 @@ Implemented in this repo:
 
 ## Base VM provisioning (Proxmox)
 
-The base VM is project-agnostic: projects are configured in separate JSON files
-and are not referenced by the VM config, VM name, or Proxmox provisioning.
+The base VM is **project-agnostic**: project names, repositories, ports, and
+credentials do not appear in the VM config or provisioning logic. Projects are
+configured separately and will run as containers/workspaces on the base VM.
 See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 
+### Files and locations
+
+| Path | Purpose | Committed? |
+|---|---|---|
+| `config/omni-vm.example.json` | Generic, sanitized VM example using documentation IPs/placeholders | Yes |
+| `config/omni-vm.schema.json` | JSON Schema describing the VM config shape | Yes |
+| `config/projects/example-project.example.json` | Generic example project config | Yes |
+| `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
+| `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
+
+The repository examples use placeholders such as `pve-node-01.example.net`,
+`192.0.2.10`, and `your-org/example-product-*` so anyone can reproduce the
+setup. Your real homelab and project values belong in the operator files under
+`~/.config/omni/`.
+
+### Quick start
+
 ```bash
-# Example config lives in the repo; your machine-specific file stays outside it.
+# Copy the generic example to your operator config (outside the repo).
+mkdir -p ~/.config/omni ~/.config/omni/projects
 cp config/omni-vm.example.json ~/.config/omni/omni-vm.json
 chmod 600 ~/.config/omni/omni-vm.json
 $EDITOR ~/.config/omni/omni-vm.json
 
 python3 scripts/omni-vm.py validate --config ~/.config/omni/omni-vm.json
 python3 scripts/omni-vm.py plan     --config ~/.config/omni/omni-vm.json
-python3 scripts/omni-vm.py apply    --config ~/.config/omni/omni-vm.json   # owner-triggered
+python3 scripts/omni-vm.py apply    --config ~/.config/omni/omni-vm.json
 ```
 
-Project config example: `config/projects/locateflow.example.json` (separate
-from the VM config). The base bootstrap installs Docker, OpenCode, and Omni
-without project names or secrets.
+`apply` changes nothing until the owner runs it and confirms (or passes
+`--yes`). Post-boot bootstrap installs Docker, OpenCode, and an Omni checkout;
+it does not create project containers yet.
+
+### `omni-vm.json` property reference
+
+#### Top level
+
+| Property | Required | Description |
+|---|---|---|
+| `$schema` | No | Optional path to `omni-vm.schema.json` for editor validation. |
+| `provider` | Yes | Must be `"proxmox"`. |
+| `proxmox` | Yes | Proxmox connection and node settings. |
+| `vm` | Yes | VM image, resources, network, cloud-init, and identity. |
+| `ssh` | No | SSH settings used for post-boot bootstrap. Defaults to the cloud-init user/key. |
+| `bootstrap` | No | Post-boot OpenCode/Omni installation. Defaults to enabled. |
+
+#### `proxmox`
+
+| Property | Required | Description |
+|---|---|---|
+| `endpoint` | One of `endpoint` / `endpoint_env` | Proxmox API base URL, e.g. `https://192.0.2.1:8006/`. The tool appends `/api2/json` internally. |
+| `endpoint_env` | No | Environment variable name that overrides `endpoint` when set (default `PROXMOX_VE_ENDPOINT`). |
+| `api_token_env` | No | Environment variable holding the full token (`user@realm!tokenid=secret`). Default `PROXMOX_VE_API_TOKEN`. |
+| `token_id` | With `token_secret_file` | Token identifier, e.g. `user@pve!tokenid`. Used to assemble a token from a secret file. |
+| `token_secret_file` | With `token_id` | Path to a `0600` operator-owned file containing only the token secret. The secret is read in-process and never printed. |
+| `insecure` | No | Skip TLS verification for the self-signed Proxmox certificate. Default `true`. |
+| `timeout` | No | HTTP timeout in seconds. Default `60`. |
+| `node` | Yes | Exact Proxmox node name that hosts the VM, e.g. `pve-node-01`. |
+
+Token precedence: `api_token_env` value first; otherwise
+`token_id` + `token_secret_file`. Never put raw tokens in the JSON or commit
+them.
+
+#### `vm`
+
+| Property | Required | Description |
+|---|---|---|
+| `name` | Yes | Proxmox VM name. Keep it project-agnostic, e.g. `omni-01`. |
+| `vm_id` | Yes | Cluster-wide unique Proxmox VMID (must not exist). |
+| `image.url` | Yes | HTTP(S) URL of a cloud image (Debian 13 `genericcloud` qcow2 by default). |
+| `image.filename` | Yes | Plain filename stored in the import storage, e.g. `debian-13-genericcloud-amd64.qcow2`. |
+| `image.checksum` | No | Optional expected checksum string. |
+| `image.checksum_algorithm` | No | Checksum algorithm when `image.checksum` is set (default `sha512`). |
+| `storage` | Yes | Proxmox storage for the VM OS disk and cloud-init drive; must allow `images` content. |
+| `import_storage` | Yes | Proxmox storage for the downloaded cloud image; must allow `import` content. |
+| `cores` | Yes | Number of vCPU cores. |
+| `cpu_type` | No | Proxmox CPU model, default `x86-64-v2-AES`. |
+| `memory_mb` | Yes | Dedicated memory in MiB. |
+| `disk_gb` | Yes | OS disk size in GiB; resized after import (shrinking is not supported). |
+| `ostype` | No | Proxmox OS type, default `l26` (Linux 2.6+). |
+| `bridge` | Yes | Proxmox bridge for the single management NIC, e.g. `vmbr0`. |
+| `network.ipv4` | Yes | Bare IPv4 address for cloud-init; no CIDR suffix. |
+| `network.prefix` | Yes | IPv4 prefix length (8–30). |
+| `network.gateway` | Yes | Default IPv4 gateway. |
+| `network.dns` | Yes | Non-empty list of DNS server IPs. |
+| `cloud_init.user` | Yes | Cloud-init/SSH user name; Debian genericcloud default is `debian`. |
+| `cloud_init.ssh_public_key_path` | Yes | Path to an existing **public** key (`.pub`) to inject; never a private key. |
+| `agent` | No | Enable the QEMU guest agent, default `true`. |
+| `onboot` | No | Start the VM when the Proxmox node boots, default `true`. |
+| `tags` | No | List of Proxmox tags for the VM; keep them generic (`omni`, `base`). |
+
+#### `ssh`
+
+Used only after the VM is created to upload the Omni checkout and run the
+bootstrap script.
+
+| Property | Required | Description |
+|---|---|---|
+| `user` | No | SSH/bootstrap user; defaults to `vm.cloud_init.user`. |
+| `port` | No | SSH port, default `22`. |
+| `use_agent` | No | Use the local ssh-agent key (default `true`). If `false`, `private_key_path` is required. |
+| `public_key_path` | No | Public key used to select the agent key (`.pub`); defaults to `vm.cloud_init.ssh_public_key_path`. |
+| `private_key_path` | When `use_agent` is false | Path to the SSH private key. Never commit it or put it in JSON. |
+| `known_hosts_path` | No | Known-hosts file for the new VM; default `~/.ssh/known_hosts.omni`. `accept-new` is used on first connect. |
+
+#### `bootstrap`
+
+| Property | Required | Description |
+|---|---|---|
+| `enabled` | No | Run post-boot installation, default `true`. `--no-bootstrap` overrides this to skip. |
+| `user` | No | Target user; defaults to `vm.cloud_init.user`. |
+| `docker` | No | Install `docker.io` and enable the Docker service, default `true`. |
+| `workspace_root` | When enabled | Generic workspace directory created on the VM, e.g. `/home/debian/workspace`. |
+| `extra_packages` | No | Extra apt package names to install. |
+| `opencode.install_url` | No | Official OpenCode installer URL, default `https://opencode.ai/install`. |
+| `opencode.version` | No | Optional OpenCode version passed to the installer. |
+| `omni.source` | No | `local` (default; uploads the local checkout) or `git` (clones `omni.repo_url`). |
+| `omni.path` | No | Local Omni checkout path for `source: local`. Empty means the current repo root. **Consequence:** `apply` uploads whatever files are at this path to the VM; if it points to a worktree and that worktree changes branch/is removed, the uploaded Omni content changes or the upload fails. Point it to a stable copy before applying. |
+| `omni.repo_url` | When `source: git` | Git URL to clone on the VM. |
+| `omni.ref` | No | Git branch/tag for `source: git`, default `develop`. |
+| `omni.target_dir` | Yes | Directory for the Omni checkout on the VM, e.g. `/home/debian/omni-agent-builder`. |
+
+### Project config reference (separate from the VM)
+
+Project files live outside the VM config under
+`~/.config/omni/projects/<slug>.json`; the generic example is
+`config/projects/example-project.example.json`. They contain no secrets.
+
+| Property | Required | Description |
+|---|---|---|
+| `project` | Yes | Project slug (e.g. `example-product`). |
+| `name` | No | Human-readable name. |
+| `description` | No | Short description. |
+| `stack` | Yes | `backend` (`rust`/`python`/`csharp`), `frontend` (`vue`/`react`), `database` (e.g. `postgres`). |
+| `repos` | Yes | Map of repository role to `{ssh_url, local_path, purpose}`. Roles are arbitrary; the example uses the four core roles and extra roles (`deploy`, `www`) are allowed. `local_path` is relative to the project workspace. |
+| `tiers` | No | Per-project model tier IDs (`t1`, `t2`, `t3`). Defaults match the Omni model policy. |
+| `ports` | No | Reserved port range and prototype/API ports. |
+| `local_env` | No | Local runtime definition: `runtime`, `cwd`, `services` (name/kind/engine/container/host/port), and `scripts` (`up`, `down`, `migrate`). |
+
+The VM config never reads this file. Project container/workspace provisioning
+is the next slice; it will consume these per-project files.
+
+### What `omni-vm.py` does
+
+- `validate`: checks JSON shape, required fields, public key format, SSH paths,
+  and token source availability without network calls.
+- `plan`: read-only Proxmox checks — API version, node, VMID availability,
+  storage content types, and cloud image presence. It prints the planned VM and
+  writes nothing.
+- `apply`: owner-triggered create flow — downloads/imports the cloud image if
+  absent, creates the VM with cloud-init, resizes the disk, starts it, waits for
+  SSH, uploads the Omni checkout, and runs `scripts/omni-vm-bootstrap.sh`
+  (Docker + OpenCode + Omni; no project names, repositories, or secrets).
+- `--no-bootstrap`: skip the post-boot install.
+- `--yes`: skip the interactive confirmation prompt in `apply`.
 
 ## Installation
 

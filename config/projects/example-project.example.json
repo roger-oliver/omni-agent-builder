@@ -1,0 +1,61 @@
+{
+  "project": "example-product",
+  "name": "Example Product",
+  "description": "Example product config (no secrets). Copy to ~/.config/omni/projects/<slug>.json for your product.",
+  "stack": {
+    "backend": "rust",
+    "frontend": "vue",
+    "database": "postgres"
+  },
+  "repos": {
+    "decision_logs": {
+      "ssh_url": "git@github.com:your-org/example-product-decisions.git",
+      "local_path": "decision_logs",
+      "purpose": "strategy, requirements, ADRs, traceability, release notes"
+    },
+    "ui_design": {
+      "ssh_url": "git@github.com:your-org/example-product-ui.git",
+      "local_path": "ui_design",
+      "purpose": "wireframes, design tokens, UX specs, exported prototypes"
+    },
+    "frontend": {
+      "ssh_url": "git@github.com:your-org/example-product-frontend.git",
+      "local_path": "frontend",
+      "purpose": "frontend source code"
+    },
+    "backend": {
+      "ssh_url": "git@github.com:your-org/example-product-backend.git",
+      "local_path": "backend",
+      "purpose": "backend source code"
+    }
+  },
+  "tiers": {
+    "t1": "kimi-code/k3.1-pro",
+    "t2": "opencode/deepseek-v4.1-flash",
+    "t3": "opencode/deepseek-v4.1-flash"
+  },
+  "ports": {
+    "range": "18100-18199",
+    "prototype_http": 18100,
+    "api": 18101
+  },
+  "local_env": {
+    "runtime": "docker",
+    "cwd": "backend",
+    "services": [
+      {
+        "name": "db",
+        "kind": "database",
+        "engine": "postgres",
+        "container": "postgres-container",
+        "host": "127.0.0.1",
+        "port": 5432
+      }
+    ],
+    "scripts": {
+      "up": "bash scripts/dev-up.sh",
+      "down": "bash scripts/dev-down.sh",
+      "migrate": "bash scripts/db-migrate.sh"
+    }
+  }
+}

@@ -2,38 +2,38 @@
   "$schema": "./omni-vm.schema.json",
   "provider": "proxmox",
   "proxmox": {
-    "endpoint": "https://192.168.69.121:8006/",
+    "endpoint": "https://pve-node-01.example.net:8006/",
     "endpoint_env": "PROXMOX_VE_ENDPOINT",
     "api_token_env": "PROXMOX_VE_API_TOKEN",
     "insecure": true,
-    "node": "pve-01-xeon"
+    "node": "pve-node-01"
   },
   "vm": {
     "name": "omni-01",
-    "vm_id": 211,
+    "vm_id": 200,
     "image": {
       "url": "https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2",
       "filename": "debian-13-genericcloud-amd64.qcow2",
       "checksum": null,
       "checksum_algorithm": null
     },
-    "storage": "local-lvm-sdc",
+    "storage": "local-lvm",
     "import_storage": "local",
-    "cores": 8,
+    "cores": 4,
     "cpu_type": "x86-64-v2-AES",
-    "memory_mb": 32768,
-    "disk_gb": 500,
+    "memory_mb": 16384,
+    "disk_gb": 100,
     "ostype": "l26",
     "bridge": "vmbr0",
     "network": {
-      "ipv4": "192.168.69.147",
+      "ipv4": "192.0.2.10",
       "prefix": 24,
-      "gateway": "192.168.69.1",
-      "dns": ["192.168.69.1"]
+      "gateway": "192.0.2.1",
+      "dns": ["192.0.2.1"]
     },
     "cloud_init": {
       "user": "debian",
-      "ssh_public_key_path": "~/.ssh/pve-ed25519.pub"
+      "ssh_public_key_path": "~/.ssh/id_ed25519.pub"
     },
     "agent": true,
     "onboot": true,
@@ -43,8 +43,8 @@
     "user": "debian",
     "port": 22,
     "use_agent": true,
-    "public_key_path": "~/.ssh/pve-ed25519.pub",
-    "private_key_path": "~/.ssh/pve-ed25519",
+    "public_key_path": "~/.ssh/id_ed25519.pub",
+    "private_key_path": "~/.ssh/id_ed25519",
     "known_hosts_path": "~/.ssh/known_hosts.omni"
   },
   "bootstrap": {

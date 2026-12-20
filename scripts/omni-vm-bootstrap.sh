@@ -52,28 +52,39 @@ fi
 
 echo "[bootstrap] installing base packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends \
+# First boot may still be running cloud-init's package upgrade. Wait for it
+# and let apt wait on the dpkg lock instead of failing the bootstrap.
+if command -v cloud-init >/dev/null 2>&1; then
+  cloud-init status --wait || true
+fi
+APTC="apt-get -o DPkg::Lock::Timeout=600"
+$APTC update
+$APTC install -y --no-install-recommends \
   ca-certificates curl git jq unzip tmux make python3 sudo qemu-guest-agent
 if [ -n "${EXTRA_PACKAGES// /}" ]; then
   # shellcheck disable=SC2086
-  apt-get install -y --no-install-recommends $EXTRA_PACKAGES
+  $APTC install -y --no-install-recommends $EXTRA_PACKAGES
 fi
 systemctl enable --now qemu-guest-agent || true
 
 if [ "$INSTALL_DOCKER" = "true" ]; then
   echo "[bootstrap] installing Docker"
-  apt-get install -y --no-install-recommends docker.io
+  $APTC install -y --no-install-recommends docker.io docker-cli docker-compose
   systemctl enable --now docker || true
   usermod -aG docker "$TARGET_USER" || true
 fi
 
 if [ "$INSTALL_TAILSCALE" = "true" ]; then
-  echo "[bootstrap] installing Tailscale package (no login/auth key)"
-  ts_tmp="$(mktemp)"
-  curl -fsSL "$TAILSCALE_INSTALL_URL" -o "$ts_tmp"
-  sh "$ts_tmp"
-  rm -f "$ts_tmp"
+  if command -v tailscale >/dev/null 2>&1; then
+    echo "[bootstrap] Tailscale already installed"
+  else
+    echo "[bootstrap] installing Tailscale package (no login/auth key)"
+    ts_tmp="$(mktemp)"
+    curl -fsSL "$TAILSCALE_INSTALL_URL" -o "$ts_tmp"
+    chmod 644 "$ts_tmp"
+    sh "$ts_tmp"
+    rm -f "$ts_tmp"
+  fi
   if command -v tailscale >/dev/null 2>&1; then
     echo "[bootstrap] Tailscale installed; owner must sign in and run: sudo tailscale up --ssh"
   else
@@ -93,6 +104,8 @@ install_opencode() {
   local tmp
   tmp="$(mktemp)"
   curl -fsSL "$OPENCODE_INSTALL_URL" -o "$tmp"
+  # The installer runs as TARGET_USER, so the root-owned temp file must be readable.
+  chmod 644 "$tmp"
   if [ -n "$OPENCODE_VERSION" ]; then
     runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" bash "$tmp" --version "$OPENCODE_VERSION"
   else
@@ -132,6 +145,18 @@ if [ -d "$OMNI_DIR" ]; then
     cp -a "$OMNI_DIR/.opencode/skills/." "$GLOBAL_OPENCODE/skills/"
   fi
   chown -R "$TARGET_USER:$TARGET_USER" "$GLOBAL_OPENCODE"
+  # Make the installed Omni tools available in non-interactive SSH sessions too.
+  if [ -d "$TARGET_HOME/.local/bin" ]; then
+    for tool in omni-vm omni-config setup-omni setup-omni.fish omni-refresh-permissions; do
+      if [ -e "$TARGET_HOME/.local/bin/$tool" ]; then
+        ln -sf "$TARGET_HOME/.local/bin/$tool" "/usr/local/bin/$tool"
+      fi
+    done
+  fi
+  if [ -f "$TARGET_HOME/.bashrc" ] && ! grep -q 'HOME/.local/bin' "$TARGET_HOME/.bashrc"; then
+    printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$TARGET_HOME/.bashrc"
+    chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.bashrc"
+  fi
 else
   echo "[bootstrap] Omni directory not found: $OMNI_DIR" >&2
   exit 1

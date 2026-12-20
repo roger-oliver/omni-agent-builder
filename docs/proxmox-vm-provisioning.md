@@ -102,8 +102,14 @@ python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json --yes
 
 `apply` refuses to proceed if preflight fails (existing VMID, missing storage,
 missing node, API error). `--no-bootstrap` skips the post-boot OpenCode/Omni
-bootstrap. `omni-vm` is also installed by `scripts/install.sh` as
-`~/.local/bin/omni-vm`.
+bootstrap. If the VM exists but bootstrap was interrupted, re-run only the
+post-boot step:
+
+```bash
+python3 scripts/omni-vm.py bootstrap --config ~/.config/omni/omni-vm.json
+```
+
+`omni-vm` is also installed by `scripts/install.sh` as `~/.local/bin/omni-vm`.
 
 ## Bootstrap details
 

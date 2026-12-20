@@ -10,6 +10,7 @@ Commands:
     omni-vm.py validate --config <file>   # local config/secrets-path checks
     omni-vm.py plan     --config <file>   # read-only Proxmox preflight
     omni-vm.py apply    --config <file>   # create + start + bootstrap VM
+    omni-vm.py bootstrap --config <file>  # re-run only the post-boot bootstrap
 
 Secrets are read from environment variables or an operator-owned secret file
 referenced by the config; they are never printed or written to disk by this
@@ -862,9 +863,27 @@ def cmd_apply(cfg: dict[str, Any], yes: bool, skip_bootstrap: bool,
     return 0
 
 
+def cmd_bootstrap(cfg: dict[str, Any]) -> int:
+    errors = validate_config(cfg)
+    if errors:
+        print("[x] configuration validation failed:", file=sys.stderr)
+        for err in errors:
+            print(f"    - {err}", file=sys.stderr)
+        return 1
+    host = str(cfg["vm"]["network"]["ipv4"])
+    try:
+        print(f"[i] waiting for SSH on {host}")
+        wait_for_ssh(cfg, host, timeout=600)
+        bootstrap_vm(cfg, host)
+    except OmniVmError as exc:
+        print(f"[x] bootstrap failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Provision a project-agnostic Omni base VM on Proxmox.")
-    ap.add_argument("command", choices=["validate", "plan", "apply"])
+    ap.add_argument("command", choices=["validate", "plan", "apply", "bootstrap"])
     ap.add_argument("--config", required=True, help="path to omni-vm JSON config")
     ap.add_argument("--yes", action="store_true", help="confirm apply without prompting")
     ap.add_argument("--no-bootstrap", action="store_true", help="skip post-boot OpenCode/Omni bootstrap")
@@ -882,6 +901,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_validate(cfg)
     if args.command == "plan":
         return cmd_plan(cfg)
+    if args.command == "bootstrap":
+        return cmd_bootstrap(cfg)
     return cmd_apply(cfg, yes=args.yes, skip_bootstrap=args.no_bootstrap)
 
 

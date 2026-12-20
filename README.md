@@ -228,6 +228,8 @@ is the next slice; it will consume these per-project files.
   SSH, uploads the Omni checkout, and runs `scripts/omni-vm-bootstrap.sh`
   (Docker + OpenCode + Omni + optional Tailscale package; no project names,
   repositories, or secrets).
+- `bootstrap`: re-run only the post-boot install on an existing VM (useful if
+  first-boot cloud-init or package installation was interrupted).
 - `--no-bootstrap`: skip the post-boot install.
 - `--yes`: skip the interactive confirmation prompt in `apply`.
 

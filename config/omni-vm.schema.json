@@ -106,6 +106,14 @@
             "version": {"type": ["string", "null"]}
           }
         },
+        "tailscale": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "install_url": {"type": "string", "pattern": "^https?://"}
+          }
+        },
         "omni": {
           "type": "object",
           "required": ["target_dir"],

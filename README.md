@@ -36,6 +36,7 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `config/omni-vm.example.json` | Generic, sanitized VM example using documentation IPs/placeholders | Yes |
 | `config/omni-vm.schema.json` | JSON Schema describing the VM config shape | Yes |
 | `config/projects/example-project.example.json` | Generic example project config | Yes |
+| `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
 | `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
 | `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
 
@@ -47,20 +48,62 @@ setup. Your real homelab and project values belong in the operator files under
 ### Quick start
 
 ```bash
-# Copy the generic example to your operator config (outside the repo).
-mkdir -p ~/.config/omni ~/.config/omni/projects
-cp config/omni-vm.example.json ~/.config/omni/omni-vm.json
-chmod 600 ~/.config/omni/omni-vm.json
-$EDITOR ~/.config/omni/omni-vm.json
+# Interactive generator (prompts with defaults; writes ~/.config/omni/omni-vm.json mode 600)
+python3 scripts/omni-config.py init-vm
 
-python3 scripts/omni-vm.py validate --config ~/.config/omni/omni-vm.json
-python3 scripts/omni-vm.py plan     --config ~/.config/omni/omni-vm.json
-python3 scripts/omni-vm.py apply    --config ~/.config/omni/omni-vm.json
+# Optional: create a generic per-project config at ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-config.py init-project example-product
+
+# Validate the VM config and all project configs (no Proxmox calls)
+python3 scripts/omni-config.py validate
+
+# Read-only Proxmox preflight, then owner-triggered apply
+python3 scripts/omni-vm.py plan  --config ~/.config/omni/omni-vm.json
+python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json
 ```
 
+`init-vm` refuses to overwrite an existing file unless `--force` is passed.
 `apply` changes nothing until the owner runs it and confirms (or passes
-`--yes`). Post-boot bootstrap installs Docker, OpenCode, and an Omni checkout;
-it does not create project containers yet.
+`--yes`). Post-boot bootstrap installs Docker, OpenCode, an Omni checkout, and
+optionally the Tailscale package; it does not create project containers yet.
+
+Manual alternative: `cp config/omni-vm.example.json ~/.config/omni/omni-vm.json`,
+then `chmod 600` and edit it.
+
+### Operator config (`~/.config/omni/`)
+
+`~/.config/omni/` is the **operator machine** configuration directory. It is
+outside the Omni repository and outside project repositories.
+
+```text
+~/.config/omni/                 # mode 700
+├── omni-vm.json               # mode 600; project-agnostic Proxmox VM config
+└── projects/                   # mode 700
+    └── <slug>.json             # mode 600; one file per product/project
+```
+
+- `omni-vm.json` describes the base VM only: Proxmox node/endpoint/token
+  reference, VM identity/resources/network, SSH bootstrap settings, and
+  OpenCode/Omni/Tailscale installation. It must never contain project names,
+  repositories, ports, or raw secrets.
+- `projects/<slug>.json` describes one product: stack, repositories, tiers,
+  ports, and local runtime scripts. It contains no secrets. Project container
+  provisioning will consume these files in the next slice.
+- Token secret files are referenced by path or environment-variable name and
+  stay in their own operator-owned `0600` files; they are not copied into these
+  JSON files.
+- Project secrets (model keys, `.omni-local/ssh`, deploy credentials) belong in
+  `.omni-local/` on the VM at the project root, not under `~/.config/omni/`.
+- Generator behavior:
+  - `omni-config.py init-vm` prompts interactively for VM fields with generic
+    defaults; it validates the generated config and refuses overwrite without
+    `--force`.
+  - `omni-config.py init-project <slug>` creates a generic four-repo project
+    template; edit repository URLs/stack/ports afterward.
+  - `omni-config.py validate` validates `omni-vm.json` and all
+    `projects/*.json` files offline (no network/Proxmox calls).
+- Back up these operator files if needed; do not commit them. `install.sh` /
+  `install.fish` install `omni-config` into `~/.local/bin`.
 
 ### `omni-vm.json` property reference
 
@@ -145,6 +188,8 @@ bootstrap script.
 | `extra_packages` | No | Extra apt package names to install. |
 | `opencode.install_url` | No | Official OpenCode installer URL, default `https://opencode.ai/install`. |
 | `opencode.version` | No | Optional OpenCode version passed to the installer. |
+| `tailscale.enabled` | No | Install the Tailscale package during bootstrap (no auth key/login); default `false`. |
+| `tailscale.install_url` | No | Tailscale install script URL, default `https://tailscale.com/install.sh`. |
 | `omni.source` | No | `local` (default; uploads the local checkout) or `git` (clones `omni.repo_url`). |
 | `omni.path` | No | Local Omni checkout path for `source: local`. Empty means the current repo root. **Consequence:** `apply` uploads whatever files are at this path to the VM; if it points to a worktree and that worktree changes branch/is removed, the uploaded Omni content changes or the upload fails. Point it to a stable copy before applying. |
 | `omni.repo_url` | When `source: git` | Git URL to clone on the VM. |
@@ -181,9 +226,30 @@ is the next slice; it will consume these per-project files.
 - `apply`: owner-triggered create flow — downloads/imports the cloud image if
   absent, creates the VM with cloud-init, resizes the disk, starts it, waits for
   SSH, uploads the Omni checkout, and runs `scripts/omni-vm-bootstrap.sh`
-  (Docker + OpenCode + Omni; no project names, repositories, or secrets).
+  (Docker + OpenCode + Omni + optional Tailscale package; no project names,
+  repositories, or secrets).
 - `--no-bootstrap`: skip the post-boot install.
 - `--yes`: skip the interactive confirmation prompt in `apply`.
+
+### Tailscale remote access
+
+Set `bootstrap.tailscale.enabled` to `true` to install the Tailscale package on
+the VM during bootstrap. The bootstrap deliberately does **not** log in or embed
+an auth key.
+
+Owner steps after the VM is created:
+
+1. Install Tailscale on your workstation and sign in to your tailnet.
+2. SSH to the VM over the LAN (`ssh debian@<vm-ip>`), then run
+   `sudo tailscale up --ssh` and complete the browser login prompt.
+3. From the workstation (same tailnet), verify `tailscale status` and connect
+   using the VM's MagicDNS name, e.g. `ssh debian@omni-01`.
+4. Optional: `sudo tailscale serve` can expose a local web UI only inside your
+   tailnet. Do not expose Proxmox `:8006` or public ports.
+
+Tailscale is a private WireGuard-based tailnet; no router port forwarding or
+public IP is required.
+
 
 ## Installation
 

@@ -121,6 +121,18 @@ class OmniVmTest(unittest.TestCase):
             cfg = make_cfg(Path(td))
             self.assertEqual(omni_vm.validate_config(cfg), [])
 
+    def test_validate_config_tailscale(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = make_cfg(Path(td))
+            cfg["bootstrap"]["tailscale"] = {
+                "enabled": True,
+                "install_url": "https://tailscale.com/install.sh",
+            }
+            self.assertEqual(omni_vm.validate_config(cfg), [])
+            cfg["bootstrap"]["tailscale"]["install_url"] = "not-a-url"
+            errors = omni_vm.validate_config(cfg)
+            self.assertTrue(any("tailscale.install_url" in e for e in errors))
+
     def test_validate_config_rejects_bad_ip_and_disk(self):
         with tempfile.TemporaryDirectory() as td:
             cfg = make_cfg(Path(td))

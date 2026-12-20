@@ -29,10 +29,26 @@ consumed by the next slice.
 - **Tracked example:** `config/omni-vm.example.json`
 - **Operator file (not in the repo):** `~/.config/omni/omni-vm.json` (mode 600)
 - **Schema:** `config/omni-vm.schema.json`
+- **Config generator/validator:** `scripts/omni-config.py`
 
 The operator file is machine-specific and is not committed. It may contain
 paths, IPs, VMID, sizing, and a reference to an existing token secret file,
 but **never** a raw token value.
+
+### Generating operator configs
+
+```bash
+python3 scripts/omni-config.py init-vm              # interactive; writes ~/.config/omni/omni-vm.json
+python3 scripts/omni-config.py init-project my-product  # generic project template
+python3 scripts/omni-config.py validate             # VM config + all projects/*.json
+```
+
+`~/.config/omni/` is created with mode `700`; generated files use mode `600`.
+`init-vm` refuses to overwrite without `--force`. `init-project` creates a
+generic four-repo template; edit repository URLs/stack/ports afterward. No
+secrets are written; token secret files stay separate and are referenced by
+path or environment-variable name. The installer links `omni-config` in
+`~/.local/bin/`.
 
 ### Generic example values
 
@@ -95,10 +111,20 @@ bootstrap. `omni-vm` is also installed by `scripts/install.sh` as
 `debian` user with sudo). It installs:
 
 - base packages, `qemu-guest-agent`, and optionally `docker.io`;
+- Tailscale package when `bootstrap.tailscale.enabled` is `true` (package only;
+  no auth key or login);
 - OpenCode via the configured official installer URL (no token needed here);
 - the uploaded Omni checkout into `bootstrap.omni.target_dir`, runs
   `scripts/install.sh`, and copies `.opencode/agent` + `.opencode/skills` into
   the user's global `~/.config/opencode/` directories.
+
+### Tailscale owner steps
+
+1. Install Tailscale on the workstation and sign in to your tailnet.
+2. From the workstation over LAN: `ssh debian@<vm-ip>`, then
+   `sudo tailscale up --ssh` and complete the browser login.
+3. Verify `tailscale status` and connect via MagicDNS, e.g.
+   `ssh debian@omni-01`. No public ports or router forwarding are required.
 
 **`bootstrap.omni.path` consequence:** in `source: local` mode, `apply` uploads
 whatever files exist at that path. Empty means the current repo root. If it
@@ -135,9 +161,11 @@ consume these files in the next slice; it is not part of VM provisioning.
 
 ```bash
 python3 -m unittest discover -s tests -v
+python3 -m py_compile scripts/omni-vm.py scripts/omni-config.py
 bash -n scripts/omni-vm-bootstrap.sh
 bash -n scripts/install.sh
 fish -n scripts/install.fish
+python3 scripts/omni-config.py validate
 python3 -m json.tool config/omni-vm.example.json >/dev/null
 python3 -m json.tool config/omni-vm.schema.json >/dev/null
 python3 -m json.tool config/projects/example-project.example.json >/dev/null

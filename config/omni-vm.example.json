@@ -57,6 +57,10 @@
       "install_url": "https://opencode.ai/install",
       "version": null
     },
+    "tailscale": {
+      "enabled": false,
+      "install_url": "https://tailscale.com/install.sh"
+    },
     "omni": {
       "source": "local",
       "path": "",

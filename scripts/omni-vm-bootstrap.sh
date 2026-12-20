@@ -15,6 +15,8 @@ INSTALL_DOCKER="true"
 OPENCODE_INSTALL_URL="https://opencode.ai/install"
 OPENCODE_VERSION=""
 EXTRA_PACKAGES=""
+INSTALL_TAILSCALE="false"
+TAILSCALE_INSTALL_URL="https://tailscale.com/install.sh"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -28,6 +30,8 @@ while [ "$#" -gt 0 ]; do
     --opencode-install-url) OPENCODE_INSTALL_URL="$2"; shift 2 ;;
     --opencode-version) OPENCODE_VERSION="$2"; shift 2 ;;
     --extra-packages) EXTRA_PACKAGES="$2"; shift 2 ;;
+    --tailscale) INSTALL_TAILSCALE="$2"; shift 2 ;;
+    --tailscale-install-url) TAILSCALE_INSTALL_URL="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -62,6 +66,20 @@ if [ "$INSTALL_DOCKER" = "true" ]; then
   apt-get install -y --no-install-recommends docker.io
   systemctl enable --now docker || true
   usermod -aG docker "$TARGET_USER" || true
+fi
+
+if [ "$INSTALL_TAILSCALE" = "true" ]; then
+  echo "[bootstrap] installing Tailscale package (no login/auth key)"
+  ts_tmp="$(mktemp)"
+  curl -fsSL "$TAILSCALE_INSTALL_URL" -o "$ts_tmp"
+  sh "$ts_tmp"
+  rm -f "$ts_tmp"
+  if command -v tailscale >/dev/null 2>&1; then
+    echo "[bootstrap] Tailscale installed; owner must sign in and run: sudo tailscale up --ssh"
+  else
+    echo "[bootstrap] Tailscale installer finished but tailscale command is missing" >&2
+    exit 1
+  fi
 fi
 
 echo "[bootstrap] creating workspace root $WORKSPACE_ROOT"

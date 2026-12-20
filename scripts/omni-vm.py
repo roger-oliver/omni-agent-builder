@@ -245,6 +245,12 @@ def validate_config(cfg: dict[str, Any]) -> list[str]:
         if not isinstance(extra, list) or not all(isinstance(p, str) and p for p in extra):
             raise ConfigError("bootstrap.extra_packages must be a list of strings")
         _bool(boot.get("docker"), "bootstrap.docker", True)
+        tailscale = boot.get("tailscale", {})
+        if not isinstance(tailscale, dict):
+            raise ConfigError("bootstrap.tailscale must be an object")
+        _bool(tailscale.get("enabled"), "bootstrap.tailscale.enabled", False)
+        if tailscale.get("install_url") and not re.match(r"^https?://", str(tailscale["install_url"])):
+            raise ConfigError("bootstrap.tailscale.install_url must be an http(s) URL")
 
     for check in (check_proxmox, check_vm, check_ssh, check_bootstrap):
         add(check)
@@ -489,6 +495,11 @@ def print_plan(cfg: dict[str, Any], info: dict[str, Any]) -> None:
     if boot.get("enabled", True):
         target = boot.get("omni", {}).get("target_dir", "")
         print(f"  bootstrap: install OpenCode + Omni into {target}")
+        tailscale = boot.get("tailscale", {}) or {}
+        if tailscale.get("enabled"):
+            print("  tailscale: install package (owner login required before tailscale up --ssh)")
+        else:
+            print("  tailscale: not installed by bootstrap")
     else:
         print("  bootstrap: disabled")
     print("  writes:   none (plan only)")
@@ -585,6 +596,11 @@ def bootstrap_vm(cfg: dict[str, Any], host: str, repo_root: Path | None = None) 
     version = str(opencode.get("version") or "")
     extra_packages = " ".join(str(p) for p in boot.get("extra_packages", []))
     docker = "true" if boot.get("docker", True) else "false"
+    tailscale_cfg = boot.get("tailscale", {}) or {}
+    install_tailscale = "true" if tailscale_cfg.get("enabled", False) else "false"
+    tailscale_install_url = str(
+        tailscale_cfg.get("install_url") or "https://tailscale.com/install.sh"
+    )
 
     script_path = HERE / "omni-vm-bootstrap.sh"
     if not script_path.is_file():
@@ -619,6 +635,8 @@ def bootstrap_vm(cfg: dict[str, Any], host: str, repo_root: Path | None = None) 
         "--opencode-install-url", install_url,
         "--opencode-version", version,
         "--extra-packages", extra_packages,
+        "--tailscale", install_tailscale,
+        "--tailscale-install-url", tailscale_install_url,
     ]
     if source == "git":
         args += ["--omni-repo-url", str(omni["repo_url"])]

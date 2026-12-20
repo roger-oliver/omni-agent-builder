@@ -7,19 +7,19 @@ This project intentionally does not create or modify `opencode.json` automatical
 Set these outside the repo, for example in your shell profile, secret manager, or process environment:
 
 ```text
-GITHUB_TOKEN
-XIAOMI_MIMO_API_KEY
+KIMI_API_KEY
 OPENCODE_ZEN_API_KEY
+GITHUB_TOKEN
+# Optional:
+XIAOMI_MIMO_API_KEY
 ```
 
 Notes:
 
-- `GITHUB_TOKEN` is used for GitHub API operations.
-- SSH keys are still used for Git clone/fetch/push.
+- `GITHUB_TOKEN` is used for GitHub API operations only; SSH keys handle Git clone/fetch/push.
 - `KIMI_API_KEY` authenticates the `kimi-code` provider (Kimi Code plan, used for `kimi-code/k3.1-pro`).
-- `OPENCODE_ZEN_API_KEY` authenticates `opencode/deepseek-v4.1-flash` (T2/T3) and the Seedream 5.5 image model.
-- `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider; MiMo is retained for optional/manual use only, not the current T1/T2/T3 allocation.
-- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (T2/T3 and Seedream 5.5 image generation).
+- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (`opencode/deepseek-v4.1-flash` for T2/T3 and Seedream 5.5 image generation).
+- `XIAOMI_MIMO_API_KEY` is optional and authenticates the `mimo` provider; MiMo is retained for optional/manual use only, not the current T1/T2/T3 allocation.
 - Do not commit real secret values.
 
 ## 2. Model IDs

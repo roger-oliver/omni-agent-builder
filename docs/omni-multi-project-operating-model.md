@@ -14,80 +14,121 @@ It separates **current capabilities** from **planned control-plane features**.
 
 ## 1. Summary
 
-- A **project** is the unit of work, not a repository.
-- Each project has four repositories: `decision_logs`, `backend`, `frontend`,
-  `ui_design` (the UI/UX repository may be named `ui_ux`).
-- One **environment per project**: a container inside a Proxmox VM. All four
-  repositories live in that container. No environment or VM per repository.
-- T1/T2/T3 models are selected **per project** through project-local agent files;
-  there are no fallback models.
-- The VM is the security boundary; containers isolate projects and tasks.
-- A control plane records tasks, status, cost, PRs, and gates, exposes a
-  read-only web dashboard and a CLI, and sends notifications.
-- Human gates remain: manual-test approval, merge to `develop`, merge to `main`,
-  production deploy, repository creation/deletion, secrets.
+Two stages:
+
+1. **Base Omni VM.** Provision a VM — Proxmox (default) or a local hypervisor
+   VM — and install OpenCode + Omni (42 agents, 21 skills) globally. OpenCode
+   provider definitions, model catalog, agents, and skills live at this level.
+2. **Project bootstrap.** From the operator machine, run the global `omni-init`
+   command (installed with Omni; no extra repo). It asks the project questions
+   once, validates every required item, creates/uses the base VM, creates a
+   project container (or `--vm-per-project`), clones the four repos into the
+   project directory, writes `.omni/` and `.opencode/`, reserves ports,
+   configures deployment targets and persistent environment, and checks the
+   execution-ready documents. It refuses to start agents until everything is
+   present.
+
+- **One base VM** is the Docker host; **one container per project**. No
+  environment or VM per repository.
+- The **project directory** contains the four repos plus `.omni/`,
+  `.omni-local/`, `.opencode/`, and `.worktrees/`.
+- Model **tiers** are per project; provider definitions are global at OpenCode
+  level; keys are injected from the project's `.omni-local/env`.
+- The owner approves the documents in `decision_logs` and says **"go"**; after
+  that, agents run without questions.
+- **GitHub** repo creation, visibility, and branch protection remain human.
+- **`develop`** auto-merge is allowed after CI/tests and manual-test approval;
+  `main` and production deploy remain human.
+- Kimi, OpenCode Zen, and Xiaomi MiMo API keys are supported. Claude, if ever
+  used, is accessed only through OpenCode Zen; local models are excluded.
 
 ---
 
 ## 2. Principles
 
-1. **Project-scoped, repo-aware.** The orchestrator reads
-   `.omni/orchestrator.config.json`; agents only touch registered repositories.
-2. **One environment per project.** All four repositories share a container (or
-   VM) so cross-repo work is possible. Never one environment per repository.
-3. **Full freedom inside the sandbox.** The agent may install dependencies, edit,
-   run tests, commit, and push feature branches inside the sandbox. The host,
-   secrets, `main`, and deployment stay outside.
-4. **No silent model substitution.** Each tier has exactly one model. If a model
-   or provider is unavailable, stop and report.
-5. **Evidence first.** ADRs, RTM entries, tests, PRs, and manual-test documents
-   are the completion record. Files are the memory.
-6. **Secrets are environment variables only.** Never commit, print, or place
-   secrets in prompts, logs, cloud-init, or documentation.
-7. **Human gates are explicit.** The agent stops at approval points rather than
-   guessing.
+1. **Project-scoped, repo-aware.** The orchestrator reads the registry and works
+   only on registered repositories.
+2. **One environment per project.** All four repositories share a project
+   container (or VM). Never one environment or VM per repository.
+3. **Full freedom inside the sandbox.** The agent may install dependencies,
+   edit, run tests, commit, and push feature branches inside the sandbox. The
+   host, secrets, `main`, and production deployment stay outside.
+4. **No questions after "go".** All doubts must be resolved in the
+   execution-ready documents and bootstrap validation. During the build the
+   agent does not ask; it stops only on a blocker.
+5. **No silent model substitution.** One model per tier. If a model/provider is
+   unavailable or quota-exhausted, stop and report.
+6. **Secrets are untracked and injected at runtime.** `.omni-local/` sits at
+   the project root, outside the four repos, and is never committed or printed.
+7. **Human gates remain:** manual-test approval, merge to `main`, production
+   deploy, repository creation, visibility, and branch protection.
 8. **Bounded autonomy.** Every task has a done-when, time budget, token/cost
-   budget, retry limit, and kill switch. "Non-stop" means sequential tasks, not
-   one unbounded session.
+   budget, retry limit, and kill switch.
+9. **Evidence first.** ADRs, RTM, tests, PRs, and manual-test documents are the
+   completion record. Files are the memory.
 
 ---
 
 ## 3. Architecture
 
 ```
-Proxmox host
-└── omni-sandbox VM (Docker host, snapshots, Tailscale)
-    ├── container: project-a
-    │   ├── /workspace/decision_logs
-    │   ├── /workspace/backend
-    │   ├── /workspace/frontend
-    │   ├── /workspace/ui_ux
-    │   ├── /workspace/.omni/orchestrator.config.json
-    │   └── /workspace/.opencode/agent/   (per-project tiers)
-    ├── container: project-b
-    ├── omni-control (task ledger, dashboard, notifications)
-    └── observability (Uptime Kuma, Netdata/Grafana optional)
-```
+Operator machine
+  └── omni-init (global, installed with Omni)
+        ├── Proxmox API token (preferred) / SSH fallback
+        └── creates/uses the base Omni VM
+              ├── OpenCode + Omni global install (providers, agents, skills)
+              ├── Docker/Podman
+              ├── container: project-a
+              │     └── /workspace (project root)
+              │           ├── decision_logs/
+              │           ├── backend/
+              │           ├── frontend/
+              │           ├── ui_ux/
+              │           ├── .omni/          (manifest, registry, tiers)
+              │           ├── .omni-local/    (untracked secrets + existing SSH keys)
+              │           ├── .opencode/agent/
+              │           └── .worktrees/
+              ├── container: project-b
+              └── omni-control (task ledger, dashboard, notifications — planned)
 
-Remote access:
-
-```
-laptop ── Tailscale / Cloudflare Access ──> VM (SSH, OpenCode TUI/web)
+Remote access: operator configures Tailscale or Cloudflare Tunnel + Access;
+omni-init prints the steps and verifies the connection.
 ```
 
 ---
 
-## 4. Repository model
+## 4. Project directory and repositories
+
+```
+~/workspace/<product>/
+├── .omni/
+│   ├── orchestrator.config.json   # Omni repo registry
+│   ├── project.yaml               # product, stack, ports, deploy targets
+│   └── tiers.json                 # T1/T2/T3 model selection
+├── .omni-local/                   # secrets; never tracked; sibling of the repos
+│   ├── env                        # model keys, GitHub PAT, Proxmox token, deploy tokens
+│   └── ssh/                       # existing deploy SSH keys (600)
+├── .opencode/agent/               # project-local tier overrides
+├── .worktrees/
+├── decision_logs/
+├── backend/
+├── frontend/
+└── ui_ux/
+```
+
+`.omni-local/` is at the **project root**, a sibling of the four repositories — not
+inside any of them. If the project root itself is a git repository, add
+`.omni-local/` to `.git/info/exclude`; never add it to any product repository.
 
 | Repository | Registry role | Contents |
 |---|---|---|
 | `decision_logs` | `decision_logs` | requirements/SRS, ADRs, RTM, QA reports, manual tests, release notes, activity log |
 | `backend` | `backend` | API/services, database migrations, backend tests |
 | `frontend` | `frontend` | web application, frontend tests |
-| `ui_ux` | `ui_design` | wires, UX flows, design tokens, accessibility specs, prototypes |
+| `ui_ux` | `ui_design` | wireframes, UX flows, design tokens, accessibility specs, prototypes |
 
-The registry role remains `ui_design` for compatibility with the schema and
-agents; the GitHub repository can be named `ui_ux`.
+The registry role remains `ui_design`; the GitHub repository may be named
+`ui_ux`.
 
 ### 4.1 Branch model
 
@@ -108,191 +149,204 @@ docs/
   adr/ADR-NNNN-*.md
   traceability/rtm.md
   traceability/activity-log.md
+  execution/<feature>.md        # execution-ready specification
   qa/
   release-notes/
 ```
 
+### 4.3 Project manifest (`.omni/project.yaml`)
+
+Non-secret operational manifest written by `omni-init`:
+
+```yaml
+product: acme
+stack: {backend: rust, frontend: vue, database: postgres}
+repos:
+  decision_logs: git@github.com:org/acme_decision_logs.git
+  backend:       git@github.com:org/acme_backend.git
+  frontend:      git@github.com:org/acme_frontend.git
+  ui_design:     git@github.com:org/acme_ui_ux.git
+ports:
+  range: "18100-18199"          # default per-project range; k3s NodePorts: 30000-32767
+  prototype_http: 18100
+  api: 18101
+deploy:
+  dev:
+    ssh_host: dev.example.internal
+    ssh_user: deploy
+    ssh_port: 22
+    kube_context: dev
+  prod:
+    ssh_host: prod.example.internal
+    ssh_user: deploy
+    ssh_port: 22
+    kube_context: prod
+    approval: human
+```
+
+Secrets never go in this file; they live in `.omni-local/`.
+
 ---
 
-## 5. Environments: VM and containers
+## 5. Environments: base VM and project containers
 
-### 5.1 VM placement: Proxmox default, host VM optional
+### 5.1 VM placement: Proxmox default, local VM optional
 
-**Default: a Proxmox VM.** Use it as the Docker host; it is always on, snapshot-
-and backup-capable, and reachable through Proxmox plus Tailscale/Cloudflare.
-This is the recommended placement for autonomous or 24/7 work.
+**Default: one base Omni VM on Proxmox.** It is always on, snapshot/backup
+capable, and reachable through Proxmox plus Tailscale/Cloudflare. It runs
+Docker/Podman and hosts one container per project.
 
-**Option: a VM on your host computer.** KVM/QEMU (`virt-manager`, GNOME Boxes),
-VirtualBox, or VMware all work. The guest baseline is identical. The differences
-are operational:
+**Option: a local hypervisor VM.** KVM/libvirt (`virt-install` + Ubuntu cloud
+image) is the lightest scriptable option; `virt-manager`/GNOME Boxes for a GUI,
+VirtualBox/VMware if preferred. The guest baseline is identical. The host must
+stay powered and awake; remote access via Tailscale/Cloudflare works the same.
 
-| Placement | Default? | Always on | Remote access | Best for |
-|---|---|---|---|---|
-| Proxmox VM | **Yes** | Yes | Tailscale/Cloudflare; Proxmox API | Autonomous/24-7 factory |
-| Host hypervisor VM | Option | Only while the host is on/awake | Same tunnels; depends on host uptime | Local testing, occasional builds |
-| Bare host container | Not recommended for autonomy | Host-dependent | Host-dependent | Trusted, short experiments |
+**Hard isolation option:** `omni-init --vm-per-project` creates a separate VM
+instead of a container on the base VM. Default remains one base VM + project
+containers.
 
-Remote access is **not** fundamentally harder on a host VM: Tailscale or a
-Cloudflare Tunnel works from the guest in both cases. The real constraint is the
-host staying powered, connected, and not sleeping; a laptop is a poor 24/7 host.
-For non-stop work, prefer Proxmox.
-
-Regardless of placement:
-
-- **One VM as the Docker host.**
-- **One container per project**; clone all four repositories inside.
-- **No container per repository** and **no VM per repository**.
-- Optional: one ephemeral container per task for extra isolation.
-
-The provisioning contract uses `provider: proxmox | host`; the same bootstrap
-runs after the VM exists.
-
-### 5.2 VM baseline
+### 5.2 Base VM baseline
 
 - Ubuntu LTS, 4–8 vCPU, 16–32 GB RAM, 100+ GB disk.
 - Dedicated `builder` user; SSH key only; no root login; UFW.
-- Docker or rootless Podman; git; language toolchains; OpenCode; Omni.
-- Snapshot after provisioning and before autonomous runs (Proxmox snapshot, or
-  the host hypervisor snapshot/checkpoint).
+- Docker or rootless Podman; git; language toolchains.
+- Stage 1: OpenCode + Omni installed globally (42 agents, 21 skills; provider
+  config; model catalog).
+- Snapshot after provisioning and before autonomous runs.
 
-### 5.3 Container hardening
+### 5.3 Project container
 
-- Non-root user.
-- No Docker socket; no `--privileged`; no host network.
-- Read-only root filesystem; workspace and ephemeral caches writable.
-- `--cap-drop=ALL`, `--security-opt=no-new-privileges`, seccomp/AppArmor.
-- CPU/memory/pids/disk limits.
-- Egress allowlist: GitHub, model APIs, package registries; block LAN,
-  `169.254.169.254`, and Proxmox APIs from project containers.
+- One container per project; the project directory (with all four repos,
+  `.omni/`, `.omni-local/`, `.opencode/`, `.worktrees/`) is mounted at
+  `/workspace`.
+- No Docker socket; no host home; no privileged mode; non-root; read-only root;
+  resource limits; egress allowlist; metadata/LAN blocked.
+- The project container is the "full freedom" sandbox for the agent.
 
 ### 5.4 Isolation levels
 
 | Level | Boundary | Use |
 |---|---|---|
 | Container on host | Shared kernel | Trusted repos, local experiments |
-| Container in VM | VM kernel + container | Default multi-project factory |
-| VM per project | Hypervisor | Strong project isolation, independent snapshots |
+| Container in base VM | VM kernel + container | Default multi-project factory |
+| VM per project | Hypervisor | `--vm-per-project` hard isolation |
 | gVisor/Kata/Firecracker | User-space kernel / microVM | Untrusted generated code |
 
 ---
 
-## 6. Project onboarding (step by step)
+## 6. Project bootstrap (`omni-init`)
 
-### 6.1 Create the GitHub repositories
+`omni-init` is a **global command installed with Omni**; no dedicated bootstrap
+repository is needed. It runs on the **operator machine**, asks the questions
+once, validates the answers, creates/uses the base VM, and bootstraps the
+project over SSH.
 
-The owner creates four **private** repositories:
+### 6.1 Questions asked once
 
-- `<org>/<product>_decision_logs`
-- `<org>/<product>_backend`
-- `<org>/<product>_frontend`
-- `<org>/<product>_ui_ux`
+- product name and one-line purpose;
+- stack: backend / frontend / database;
+- four repository SSH URLs (`decision_logs`, `backend`, `frontend`, `ui_ux`) —
+  the owner creates the private repositories and enables protection first;
+- VM provider: Proxmox (default) or local hypervisor; Proxmox API token or
+  SSH fallback; local KVM/libvirt connection;
+- VM resources and project container name;
+- model providers and T1/T2/T3 choices;
+- model API keys (Kimi, Zen, MiMo) and GitHub fine-grained PAT;
+- existing deploy SSH keys and dev/prod targets (host, user, port, kube context);
+- reserved port range / prototype ports;
+- remote-access choice (Tailscale or Cloudflare) — the operator configures the
+  service; `omni-init` prints the steps;
+- the execution-ready document path in `decision_logs`.
 
-Enable protected branches (`develop`, `main`), PR-only merges, and required CI.
-Omni never creates GitHub repositories.
+### 6.2 Validation before agents start
 
-### 6.2 Prepare `decision_logs`
+`omni-init` refuses to continue if any required item is missing or invalid:
 
-Create the directories in section 4.2 and the first project brief/SRS. This
-repository is the product's control repository and the source of truth for
-requirements, decisions, QA, and release notes.
+- the four repos exist, are reachable with the PAT/keys, and have `develop`;
+- model API keys work (a minimal provider check) and provider/model IDs exist;
+- the GitHub PAT is scoped to the four repos (no admin/org token);
+- SSH deploy keys exist in `.omni-local/ssh/`, are mode 600, and the dev/prod
+  targets accept them;
+- Proxmox API token (or SSH fallback) works;
+- `.omni-local/` is untracked and outside the four repositories;
+- reserved ports are free on the base VM/cluster;
+- the execution-ready document exists, has no `Open Questions`, and contains
+  requirements, ACs, ADRs, test commands, and deployment/rollback notes;
+- execution-ready decisions are complete enough for the build; the owner then
+  says **"go"**.
 
-### 6.3 Provision the VM
+### 6.3 Existing SSH keys and deploy access
 
-- Provision on **Proxmox (default)** or on a **host hypervisor VM** (option);
-  use the same Ubuntu baseline in both cases.
-- Set hostname, user `builder`, SSH key, CPU/RAM/disk.
-- Install Docker/Podman, git, OpenCode, Omni, and the project toolchains.
-- Take a snapshot (`qm snapshot <vmid> post-provision` on Proxmox; the equivalent
-  checkpoint on the host hypervisor).
-- Install remote access (section 10).
+- The operator copies **existing** private keys into `.omni-local/ssh/`; the
+  script does not generate keys.
+- The script validates the matching `.pub` and, where it already has SSH access
+  to the dev/prod host, installs the public key in `authorized_keys`.
+- For GitHub, the fine-grained PAT handles clone/push/PR; deploy keys are
+  optional (human-added, or via a GitHub App later).
+- The script reports any target it cannot reach; a missing deploy key stops the
+  bootstrap until the operator installs it.
 
-### 6.4 Create the project root
+### 6.4 `.omni-local/` contract
+
+Inside the project root (sibling of the four repos), never committed:
 
 ```
-~/workspace/<product>/
-├── .omni/orchestrator.config.json
-├── .opencode/agent/
-├── .worktrees/
-├── decision_logs/
-├── backend/
-├── frontend/
-└── ui_ux/
+.omni-local/
+├── env          # KIMI_API_KEY, OPENCODE_ZEN_API_KEY, XIAOMI_MIMO_API_KEY,
+│                # GITHUB_TOKEN, PROXMOX_VE_ENDPOINT, PROXMOX_VE_API_TOKEN,
+│                # deploy tokens, notification tokens (if used)
+└── ssh/         # existing deploy keys (id_*, .pub), mode 600
 ```
 
-### 6.5 Clone the repositories
+- directory `700`; files `600`; owner-only.
+- If the project root is a git repository, `.omni-local/` is in
+  `.git/info/exclude` and `.gitignore` (defense-in-depth); the script refuses
+  if any file is tracked.
+- Never in the four product repos, cloud-init, logs, argv, or prompts.
+- Backups and VM snapshots contain `.omni-local/`; protect them (OS disk
+  encryption, restricted access) and rotate/remove keys at project end.
+- “Non-traceable” means **not tracked by git / not in history or remote**; it
+  still exists on disk and in backups. An external encrypted vault is optional
+  via `--secrets-dir` for higher-security setups, but in-clone is the default.
 
-Use a scoped deploy key or fine-grained token per repository. Do not use an
-organization-admin token.
+### 6.5 "Go" and no-questions execution
 
-### 6.6 Register the project
-
-Write `.omni/orchestrator.config.json` (Appendix A) with:
-
-- clone base path;
-- stack (`auto_from_registry` with an explicit stack block, or `always_ask`);
-- four repositories and purposes;
-- branch strategy;
-- GitHub settings;
-- local environment;
-- worktrees root.
-
-Validate the registry before running agents.
-
-### 6.7 Select per-project tiers
-
-Create `.omni/tiers.json` and the project-local agent copies (section 7).
-
-### 6.8 Inject secrets from the one secrets file
-
-Use exactly **one secrets file**, created by the operator, that is **never
-committed to any repository** (section 11.1). The provisioning script reads it
-locally, validates its permissions, and injects the required values into the
-VM/container runtime environment over SSH.
-
-- Keep the file outside the project worktree (for example
-  `~/.config/omni/<product>.secrets`), mode `600`, owner-only.
-- Never put it in the spec, cloud-init, the repository, logs, shell history, or
-  command-line arguments; only its path is passed to the script.
-- The script must refuse a world-readable file, a file inside a git worktree, or
-  a file tracked by git.
-- Inject into the VM runtime store (fish conf with mode 600, or container env),
-  never into the project repository.
-- Rotate by updating the file, re-running the inject step, and restarting
-  OpenCode.
-
-### 6.9 Configure access
-
-Choose Tailscale or Cloudflare Tunnel (section 10). Verify SSH and, if used,
-the web dashboard.
-
-### 6.10 Start the control plane
-
-Run `omni-control` (section 9) and register the project. Configure
-notifications.
-
-### 6.11 Run the first vertical slice
-
-One requirement -> SRS/ADR/RTM entry -> backend endpoint -> frontend page ->
-UI token/wireframe -> tests -> PR to `develop` -> manual test. Merge only after
-the owner approves the manual test.
+1. Omni (or the owner) prepares requirements, use cases, ADRs, TDD/test plan,
+   and the manual-test document in `decision_logs/docs/`.
+2. The owner reviews the documents and says **"go"** when there is enough
+   information.
+3. The approval is recorded in `decision_logs/docs/traceability/activity-log.md`.
+4. From that point agents **do not ask questions during the build**; they stop
+   only on a blocker (contradiction, missing secret/access, failing test with no
+   clear fix, policy conflict, budget/time exceeded, Never-tier action).
+5. No formal ready-marker file is required; the owner's "go" is the trigger.
+   Optionally `.omni/project.yaml` can record `approved_at`/`approved_by` for
+   audit.
 
 ---
 
-## 7. Per-project model tiers
+## 7. Per-project models and authentication
 
-### 7.1 Important precedence finding
+### 7.1 Model realm
+
+- **OpenCode/global (Stage 1):** provider definitions (`kimi-code`, `opencode`,
+  `mimo`, ...), model IDs/limits, endpoints, agents, and skills.
+- **Project:** `.omni/tiers.json` selects T1/T2/T3; project-local
+  `.opencode/agent/*.md` overrides the global agents; `.omni-local/env` holds
+  the project's keys; the `omni-open` wrapper exports those keys when launching
+  OpenCode in the project. Provider definitions are not duplicated per project.
+
+### 7.2 Important precedence finding
 
 A project `opencode.json` `agent.model` override does **not** beat the agent
-file's `model:` line. The agent file wins. Therefore per-project tiers must use
+file's `model:` line. The agent file wins. Per-project tiers therefore use
 **project-local agent files**:
 
 ```
 <project>/.opencode/agent/*.md
 ```
 
-These override the global agents in `~/.config/opencode/agents/`.
-
-### 7.2 Tier file
+### 7.3 Tier file
 
 ```json
 {
@@ -302,7 +356,7 @@ These override the global agents in `~/.config/opencode/agents/`.
 }
 ```
 
-### 7.3 Agent groups (current Omni)
+### 7.4 Agent groups (current Omni)
 
 | Tier | Count | Agents |
 |---|---|---|
@@ -311,7 +365,7 @@ These override the global agents in `~/.config/opencode/agents/`.
 | T3 | 4 | omni-orchestrator, codebase-explorer, traceability-keeper, github-operator |
 | Image | 1 | web-image-generator (T2 chat model + Seedream 5.5 image call) |
 
-### 7.4 Helper (planned)
+### 7.5 Helper (planned)
 
 `omni-set-tiers` should:
 
@@ -321,10 +375,10 @@ These override the global agents in `~/.config/opencode/agents/`.
 3. update `model`/`small_model` in `<project>/opencode.json`;
 4. verify with `opencode debug agent`.
 
-The helper must validate that every model ID exists in a configured provider
-and stop on unknown models. No fallback models.
+The helper validates that every model ID exists in a configured provider and
+stops on unknown models. No fallback models.
 
-### 7.5 Current allocation
+### 7.6 Current allocation
 
 | Tier | Model | Cost |
 |---|---|---|
@@ -336,71 +390,86 @@ and stop on unknown models. No fallback models.
 MiMo and other providers may remain configured for optional projects but are
 not part of the current global allocation.
 
-### 7.6 Provider authentication inside the VM
+### 7.7 Authentication matrix
 
-Authentication differs by provider; this matters for VM provisioning.
-
-| Provider | Authentication | VM automation |
+| Provider / service | Authentication | Handling |
 |---|---|---|
-| **Kimi Code** | API key from the Kimi Code Console | Fully automated: `KIMI_API_KEY` in the one secrets file; provider uses `{env:KIMI_API_KEY}` |
-| OpenCode Zen | API key | Fully automated |
-| Xiaomi MiMo | API key | Fully automated (if used) |
-| **Claude Code subscription** | OAuth/browser login through the Claude CLI | **Not fully automated**: one-time interactive login on the VM |
-| Claude API | API key | Automated, but pay-as-you-go |
+| **Kimi Code** | API key from the Kimi Code Console | `.omni-local/env` -> `KIMI_API_KEY`; no browser login |
+| **OpenCode Zen** | API key | `.omni-local/env` -> `OPENCODE_ZEN_API_KEY`; includes DeepSeek and, if used, Claude models |
+| **Xiaomi MiMo** | API token | `.omni-local/env` -> `XIAOMI_MIMO_API_KEY` (optional) |
+| **GitHub** | Fine-grained PAT scoped to the four repos | `.omni-local/env` -> `GITHUB_TOKEN`; repo creation/visibility/branch protection remain human |
+| **Proxmox** | Least-privilege API token (preferred) or root SSH fallback | `.omni-local/env` -> `PROXMOX_VE_ENDPOINT`, `PROXMOX_VE_API_TOKEN`; `omni-init` prefers the API token |
+| **Dev / prod deploy** | Existing SSH keys | `.omni-local/ssh/` (mode 600); script validates and installs public keys on targets where it has access |
+| **Claude (if ever used)** | OpenCode Zen API key | No Claude Code OAuth/CLI login; Claude via Zen is an Anthropic-model policy exception (ADR required) |
+| **Local models** | — | Excluded by the current model policy |
 
-#### Kimi Code
+### 7.8 GitHub identity options
 
-- Kimi Code is an **API key**, not a browser session. "Logging in from OpenCode"
-  means selecting **Kimi For Coding** and pasting the key created in the Kimi
-  Code Console.
-- Recommended for the VM: the `kimi-code` provider with
-  `{env:KIMI_API_KEY}`. The provisioning script injects the key from the one
-  secrets file; no prompt is needed.
-- Alternative: `opencode auth login` once (interactive) -> Kimi For Coding ->
-  paste the key. It is stored in the VM's `auth.json`; restart OpenCode.
-- Verify: `opencode models | grep kimi-code/k3.1-pro` plus a live call.
+| Option | What it is | Use |
+|---|---|---|
+| **Fine-grained PAT** | User-created token scoped to selected repos (contents, PRs, checks, actions read) | **Chosen now**; simple; works for git clone/push and PR/API |
+| Deploy keys | SSH key per repo, write access | Git clone/push only; no PR/API; optional, human-added |
+| GitHub App | Bot identity installed on the repos; short-lived installation tokens | Future upgrade for least privilege/audit; not adopted now |
 
-#### Claude subscription
+- GitHub only for now (no GitLab/Bitbucket).
+- The script can add deploy public keys to GitHub only with an admin-level token;
+  avoid that. Use the PAT for repo operations and have the owner add deploy keys
+  if ever needed.
+- For dev/prod targets the script installs public keys in `authorized_keys` when
+  it already has SSH access.
 
-- Claude Code uses an **OAuth/browser login**, not an API key. A headless VM
-  cannot complete the browser step alone.
-- One-time login on the VM:
-  1. install the official Claude Code CLI as `builder`;
-  2. SSH with a callback port tunnel
-     (`ssh -L <port>:127.0.0.1:<port> builder@<vm>`) or use the CLI's
-     device-code/headless flow if available;
-  3. run the login command; open the printed URL on the laptop; complete the
-     flow; return to the VM;
-  4. verify the CLI with a small prompt.
-- Credentials live in the VM user profile (keychain/`~/.claude`). They are
-  **not** in the one secrets file, the repository, cloud-init, or logs. VM
-  snapshots contain them: protect snapshots and keep the VM single-user.
-- Alternative: use an Anthropic API key (pay-as-you-go) for automation.
-- `opencode-claude-auth` plugin: it can reuse Claude Code credentials, but it is
-  third-party and using subscription credentials in third-party tools must be
-  checked against Anthropic's terms. Do not silently switch Omni tiers to
-  Claude.
-
-#### Policy note
+### 7.9 Policy note
 
 - The current model allocation policy excludes Anthropic and local runtimes.
-  Using Claude as an Omni tier requires an explicit policy change/ADR.
-  Running Claude Code as a manual side tool on the VM is a separate choice; it
-  is not a T1/T2/T3 model.
-- Kimi is allowed under the current Chinese-cloud allocation.
-
-#### Provisioning implications
-
-- API-key providers (Kimi, Zen, MiMo, GitHub, Proxmox) are injected from the one
-  secrets file.
-- Claude subscription OAuth is a one-time interactive
-  `omni-login --provider claude` step after provisioning; the script prints the
-  tunnel/device-code instructions and waits.
-- Snapshot after the login; protect the snapshot.
+  Claude via OpenCode Zen is still an Anthropic model: using it requires an
+  explicit ADR/policy change. Local models remain excluded for now.
+- Kimi, DeepSeek via Zen, and MiMo are allowed under the current Chinese-cloud
+  allocation.
 
 ---
 
-## 8. Agent workflow and gates
+## 8. Execution-ready documents, no-questions build, and gates
+
+### 8.1 Execution-ready documents in `decision_logs`
+
+- Omni prepares the requirements, use cases, ADRs, test plan/TDD, and
+  manual-test document in `decision_logs/docs/` (Markdown).
+- The owner reviews the documents and says **"go"** when there is enough
+  information. No formal ready-marker file is required; the approval is recorded
+  in `decision_logs/docs/traceability/activity-log.md`.
+- The execution-ready specification (for example
+  `decision_logs/docs/execution/<feature>.md`) contains: goal, scope/non-goals,
+  requirements with IDs and Given/When/Then ACs, accepted ADRs, data/API/UI
+  contracts, test commands, environment and deploy targets, rollback notes,
+  definition of done, and **no Open Questions**.
+- `omni-init`/preflight validates that the infrastructure, secrets, ports, and
+  deploy targets are present; agents do not start until the owner says "go".
+
+### 8.2 No-questions execution
+
+- After "go", agents do not ask questions during the build.
+- They stop only on a blocker: contradiction in the specification, missing
+  secret/access, failing test with no clear fix, policy conflict, budget/time
+  exceeded, or a Never-tier action.
+- **Sandbox permissions:** inside the disposable project container the project
+  permission profile sets build/test/package/deploy commands to `allow`, so the
+  agent does not block on `ask`. The `deny`/Never-tier rules remain
+  (force-push, `rm -rf` of host paths, repo create/delete, sudo, etc.). The host
+  config stays conservative.
+- "No questions" is not "no human gates": see 8.3.
+
+### 8.3 Human gates
+
+- **Manual test:** the agent prepares the manual-test document and stops for the
+  owner's approval.
+- **Develop:** after CI/tests and manual-test approval, auto-merge to `develop`
+  is allowed (merge commit only).
+- **`main` and production deploy:** human approval and human-run release/deploy
+  commands.
+- **Repository creation, visibility, branch protection:** human only.
+- **Secrets changes:** operator only.
+
+### 8.4 Gates
 
 | Gate | Purpose | Lead agents |
 |---|---|---|
@@ -423,7 +492,9 @@ Rules:
   automated tests green, manual-test document ready before a candidate PR.
 - PR loop: feature branch -> PR to `develop` -> `pr-validator` (max 3 loops) ->
   merge commit after the owner approves the manual test.
-- Release/deploy commands remain the owner's responsibility.
+- Merge to `develop` is automatic after CI/tests and manual-test approval; merge
+  to `main` and production deploy remain human.
+- Release/deploy commands are the owner's responsibility.
 - ADRs are recorded before a gate closes.
 
 ---
@@ -525,7 +596,11 @@ curl -fsS -H "Authorization: Bearer $NTFY_TOKEN" \
 
 ---
 
-## 10. Remote access
+## 10. Remote access (operator-configured)
+
+Remote access is set up by the **operator**, not automated by Omni. `omni-init`
+prints the exact steps and verifies the connection once configured; it does not
+create Tailscale/Cloudflare accounts or store their tokens.
 
 ### 10.1 Tailscale (recommended)
 
@@ -535,7 +610,7 @@ curl -fsS -H "Authorization: Bearer $NTFY_TOKEN" \
 - No public ports; NAT is not a blocker.
 - Optional `tailscale serve` for a web dashboard bound to localhost.
 
-### 10.2 Cloudflare Tunnel + Access
+### 10.2 Cloudflare Tunnel + Access (optional)
 
 - `cloudflared` on the VM; outbound-only tunnel; no port forwarding.
 - Ingress examples:
@@ -561,137 +636,125 @@ Host omni-vm
   ProxyCommand cloudflared access ssh --hostname %h
 ```
 
-- Do not expose Proxmox `:8006` or OpenCode without Access.
-
 ### 10.3 Rules
 
 - Key-only SSH; no passwords; UFW; fail2ban.
 - MFA/SSO on any browser-facing endpoint.
 - Keep OpenCode bound to `127.0.0.1`; expose through Tailscale/Cloudflare only.
-- Proxmox UI on LAN/VPN only.
+- Proxmox UI on LAN/VPN only — never expose `:8006`.
 
 ---
 
-## 11. One-command provisioning (planned)
+## 11. Project bootstrap and provisioning (planned)
 
-Goal: one command creates the VM/container and bootstraps the project.
+Goal: one global command, `omni-init`, creates/uses the base Omni VM, creates
+the project container (or VM), and bootstraps the project.
 
-### 11.1 The one secrets file (never in the repo)
+### 11.1 One script: `omni-init`
 
-There is exactly **one** secrets file per operator or project. It is supplied to
-the provisioning script by path and is **never committed to any repository**.
-
-- **Location:** outside the project worktree, for example
-  `~/.config/omni/<product>.secrets`, or a secret-manager export. If it must live
-  under a project directory for convenience, git-ignore it and let the script
-  verify it is not tracked; outside is safer.
-- **Permissions:** `600`, owner only. The script refuses group/world-readable
-  files.
-- **Contents (environment-variable names only):**
-  - model providers used by the project: `KIMI_API_KEY`,
-    `OPENCODE_ZEN_API_KEY`, optional `XIAOMI_MIMO_API_KEY`, and any other
-    policy-approved provider key;
-  - `GITHUB_TOKEN` (scoped) or `GITHUB_DEPLOY_KEY_PATH` for the four repos;
-  - `PROXMOX_VE_ENDPOINT` and `PROXMOX_VE_API_TOKEN` (least-privilege, not root);
-  - `TAILSCALE_AUTH_KEY` or `CLOUDFLARE_TUNNEL_TOKEN`;
-  - notification credentials such as `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN`
-    (or Gotify/Telegram/Discord equivalents).
-- **Handling rules:** the script reads values locally and injects them into the
-  VM/container at runtime over SSH. Values never appear in cloud-init, the spec,
-  the repository, logs, shell history, or argv. Only the file path is an argument.
-- **Refusal checks:** file missing, mode not `600`, inside a git worktree, or
-  tracked by git → stop before creating anything.
-- **Rotation:** update the file, re-run the inject step, restart OpenCode.
-
-Defense-in-depth `.gitignore` entries, even though the file should live outside
-the repo:
-
-```gitignore
-.env.local
-*.secrets
-omni.secrets
-secrets/
-```
-
-**Inputs**
-
-- `project.yaml` (non-secret): product, stack, repositories, tiers, VM specs
-  (`provider: proxmox | host`), access choice.
-- **One secrets file** outside the repo (section 11.1): model keys, GitHub
-  scoped token/deploy key, Proxmox API token, Tailscale/Cloudflare token,
-  notification credentials.
-- Proxmox API token with VM clone/config/datastore permissions (not root), or
-  the host hypervisor connection details, depending on `provider`.
-
-**Command**
+`omni-init` is installed globally with Omni; there is **no dedicated bootstrap
+repository**. It runs on the operator machine and supports `--dry-run`.
 
 ```bash
-omni-provision --spec project.yaml \
-  --secrets ~/.config/omni/<product>.secrets \
-  --provider proxmox --dry-run
+omni-init --provider proxmox --project <product> --dry-run
+omni-init --provider local   --project <product> --dry-run
+# optional hard isolation:
+omni-init --provider proxmox --vm-per-project --project <product>
 ```
 
-For a host hypervisor VM:
+It asks the questions in section 6.1 once, validates the items in section 6.2,
+and refuses to start agents if anything is missing.
 
-```bash
-omni-provision --spec project.yaml \
-  --secrets ~/.config/omni/<product>.secrets \
-  --provider host --dry-run
+### 11.2 Inputs
+
+- project answers (product, stack, four repo SSH URLs, provider, ports, deploy
+  targets, tiers, docs);
+- **existing** deploy SSH keys (the operator places them in the VM's
+  `.omni-local/ssh/`; the script does not generate keys);
+- `GITHUB_TOKEN` fine-grained PAT scoped to the four repos;
+- model keys: `KIMI_API_KEY`, `OPENCODE_ZEN_API_KEY`, optional
+  `XIAOMI_MIMO_API_KEY`;
+- Proxmox least-privilege API token (`PROXMOX_VE_ENDPOINT`,
+  `PROXMOX_VE_API_TOKEN`), or root SSH fallback; local VM connection details;
+- execution-ready documents in `decision_logs` and the owner's "go".
+
+### 11.3 Steps
+
+1. Validate the answers, secrets, keys, ports, repositories, deploy targets, and
+   execution-ready documents (no Open Questions).
+2. Create the base Omni VM if missing (Proxmox default; local KVM/libvirt option),
+   or create a dedicated VM when `--vm-per-project` is set.
+3. Install Docker/Podman, OpenCode, Omni, and toolchains; install scoped model
+   provider config.
+4. Create the project container (default) or project VM; create the project
+   directory and clone the four repositories inside it.
+5. Write `.omni/project.yaml`, `.omni/orchestrator.config.json`,
+   `.omni/tiers.json`, project-local `.opencode/agent/`, and `.worktrees/`.
+6. Validate `.omni-local/` (existing keys, mode 700/600, untracked, outside the
+   four repos); install public keys on dev/prod targets where access exists;
+   configure persistent VM environment (non-secret) and the `omni-open` wrapper
+   that exports `.omni-local/env` to OpenCode.
+7. Reserve the project's port range (default `18100-18199`; k3s NodePorts
+   `30000-32767`), record it in `.omni/project.yaml`, and verify no conflict.
+8. Configure deployment targets (dev and prod) and the manual CI/CD/k3s context.
+9. Verify repositories, model providers, `opencode debug agent`, git status, SSH
+   to dev/prod, ports, and snapshot the VM/base container.
+10. Print the remote-access steps, the `decision_logs` review step, and the
+    "go" instruction. No provider OAuth login is needed for Kimi/Zen/MiMo;
+    Claude, if used, is accessed through Zen.
+
+### 11.4 `.omni-local/` (in-clone at project root)
+
+```
+<project>/.omni-local/        # sibling of the four repos, never tracked
+├── env                        # model keys, GitHub PAT, Proxmox token, deploy tokens
+└── ssh/                       # existing deploy keys (private + .pub), mode 600
 ```
 
-**Steps**
+- directory `700`, files `600`, owner-only;
+- if the project root itself is a git repository, add `.omni-local/` to
+  `.git/info/exclude` and `.gitignore`; the script refuses tracked files;
+- never inside `backend/`, `frontend/`, `decision_logs/`, or `ui_ux/`;
+- never in git history, cloud-init, logs, argv, or prompts;
+- backups and VM snapshots contain it: protect them; rotate/remove at project
+  end; an external encrypted vault is optional via `--secrets-dir`;
+- the script does **not** generate SSH keys: the operator provides existing
+  keys; public keys are installed on reachable dev/prod targets by the script.
 
-1. Validate the spec, the single secrets file, its `600` mode, and that it is
-   not tracked by git.
-2. Create/clone the VM on `provider` (Proxmox default, or host hypervisor);
-   set CPU/RAM/disk/hostname/SSH key. No secrets in cloud-init.
-3. Boot and wait for SSH.
-4. Install Docker/Podman, OpenCode, Omni, toolchains.
-5. Inject the secrets into the VM runtime store over SSH; never write them to
-   the project repository.
-6. Clone the four repositories with the scoped identity.
-7. Write the registry, per-project tiers, and worktrees.
-8. Install/configure Tailscale or Cloudflare Tunnel.
-9. Start/register the control plane.
-10. Run verification (`opencode debug agent`, git status, health).
-11. Take a snapshot/checkpoint.
-12. Print the SSH/Tailscale name and next steps.
+### 11.5 GitHub identity
 
-**Post-provision provider logins**
+- **Fine-grained PAT now**, scoped to the four repos (contents, PRs, checks,
+  actions read). No admin/org token. Stored in `.omni-local/env`.
+- GitHub App is a future upgrade; deploy keys are optional git-only and are
+  human-added (or added by an App).
+- Repository creation, visibility, and branch protection remain human-only.
+- GitHub is the only code-repo service supported for now.
 
-API-key providers are injected from the one secrets file. The Claude Code
-subscription requires a one-time interactive login on the VM:
+### 11.6 Deployment, ports, and persistent environment
 
-```bash
-# API keys: inject/verify (no browser)
-omni-login --project <product> --provider kimi
+- `.omni/project.yaml` records dev and prod targets (host, user, port, kube
+  context, CI/CD trigger), non-secret.
+- Existing SSH keys in `.omni-local/ssh/` authenticate dev/prod deployment.
+- `omni-init` configures the VM's persistent non-secret environment (kube
+  context, paths, CI variables) and a launcher/wrapper for OpenCode that loads
+  `.omni-local/env`; secrets stay in `.omni-local/`.
+- Omni can trigger the same manual CI/CD/k3s deployment when asked; production
+  deployment remains human-triggered.
+- Per-project port ranges are reserved and checked (default `18100-18199`; k3s
+  NodePorts `30000-32767`); health URLs go in the project registry/local env.
 
-# Claude subscription: interactive OAuth; follow the printed tunnel/device-code flow
-omni-login --project <product> --provider claude
-```
+### 11.7 Rules
 
-Kimi's "login" is the Kimi Code API key; no browser is involved. Claude Code
-credentials stay in the VM user profile, never in the one secrets file or the
-repository.
-
-**Rules**
-
-- `--dry-run`/plan first; explicit approval for apply.
-- Idempotent: verify/update an existing VM instead of duplicating.
+- `--dry-run` first; explicit approval for apply; idempotent.
 - Secrets never in cloud-init, the spec, git, logs, or argv; post-boot injection
-  only, from the one file.
-- The script refuses a missing, world-readable, in-repo, or git-tracked secrets
-  file.
-- Scoped GitHub identity; no org admin.
+  from `.omni-local/`.
+- Refuse missing/world-readable/tracked secrets, missing keys, missing repo,
+  missing deploy access, or an execution-ready document with Open Questions.
+- No Claude Code OAuth login; Claude, if used, is via OpenCode Zen.
 - Snapshot after provisioning and before autonomous runs.
-- Proxmox is the default provider; the host VM option uses the same bootstrap and
-  guarantees.
-- Claude OAuth tokens are never in the one secrets file, cloud-init, git, logs,
-  or argv; they live in the VM user profile. Protect VM snapshots.
-- Kimi "login" is an API key from the Kimi Code Console, not a browser OAuth
-  session.
-
-This is a planned feature; no provisioning script exists in Omni yet.
+- Proxmox API token is preferred; root SSH is a fallback. Local VM uses
+  KVM/libvirt (`virt-install` + cloud image).
+- This is a planned feature; no `omni-init` script exists in Omni yet.
 
 ---
 
@@ -699,13 +762,14 @@ This is a planned feature; no provisioning script exists in Omni yet.
 
 | Area | Rule |
 |---|---|
-| Isolation | One container per project inside a VM; no host home, no Docker socket, no `--privileged` |
-| Secrets | One file outside the repo, mode 600, never committed; scoped, injected at runtime; rotate; never in repo/prompts/logs/cloud-init/argv |
-| Provider auth | API keys from the one secrets file; Claude Code OAuth is a one-time interactive login in the VM user profile; OAuth tokens never in repo/cloud-init; protect VM snapshots |
+| Isolation | One container per project inside the base VM; no host home, no Docker socket, no `--privileged` |
+| Secrets | `.omni-local/` at project root (sibling of the four repos), mode 700/600, untracked; `.git/info/exclude` if the project root is a git repo; never in repos/git/logs/cloud-init/argv; backups/snapshots contain it — protect and rotate |
+| Provider auth | Kimi/Zen/MiMo API keys from `.omni-local/env`; GitHub fine-grained PAT scoped to the four repos; Proxmox least-privilege API token preferred (SSH fallback); existing deploy SSH keys in `.omni-local/ssh/`; Claude only via Zen; local models excluded |
+| Sandbox permissions | Build/test/package/deploy commands allowed inside the project container; `deny`/Never-tier list remains; host config stays conservative |
 | Network | Egress allowlist; block LAN, metadata, Proxmox API; no host network |
-| Remote | Tailscale or Cloudflare Access with MFA; no public Proxmox/OpenCode |
-| GitHub | Scoped deploy key/token; protected branches; PR-only; no force-push |
-| Human gates | Manual-test approval, `develop` merge, `main` merge, deploy, repo create/delete |
+| Remote | Tailscale or Cloudflare Access configured by the operator; MFA/SSO; no public Proxmox/OpenCode |
+| GitHub | Scoped PAT; repo creation/visibility/branch protection human; PR-only; no force-push |
+| Human gates | Manual-test approval; develop auto-merge after; `main`/production deploy human; repo create/delete; secrets changes |
 | Resources | CPU/RAM/pids/disk limits; time/token/cost budgets; kill switch |
 | Supply chain | Pinned images, lockfiles, dependency audit, no `curl | bash` in loops |
 | Prompt injection | Treat repository/issue content as untrusted; limit egress/secrets |
@@ -714,6 +778,15 @@ This is a planned feature; no provisioning script exists in Omni yet.
 ---
 
 ## 13. Operations runbooks
+
+### Bootstrap a new project
+
+1. Owner creates the four private GitHub repositories and branch protection.
+2. Operator provides existing SSH keys in `.omni-local/ssh/` and the API keys,
+   PAT, and Proxmox token in `.omni-local/env` when prompted/validated.
+3. `omni-init --provider proxmox --project <product> --dry-run`, review, then
+   apply. Use `--provider local` for a local KVM/libvirt VM.
+4. Review the documents in `decision_logs`; say **"go"** when ready.
 
 ### Daily
 
@@ -724,11 +797,23 @@ This is a planned feature; no provisioning script exists in Omni yet.
 
 ### Start an autonomous batch
 
-1. Ensure the project container is healthy and the workspace is clean.
-2. Snapshot the VM.
-3. Start the task queue/supervisor with a maximum runtime and budget.
-4. Watch `omni-status` and notifications.
-5. Stop on blocked/failed; do not retry indefinitely.
+1. Confirm the owner said "go" and the execution-ready docs have no Open
+   Questions.
+2. Ensure the project container is healthy and the workspace is clean.
+3. Snapshot the VM.
+4. Start the task queue/supervisor with a maximum runtime and budget.
+5. Watch `omni-status` and notifications.
+6. Stop on manual-test approval, blocked/failed, or budget/time exhaustion; do
+   not retry indefinitely.
+
+### Deploy
+
+- Dev: Omni may trigger the manual CI/CD/k3s deployment when asked; verify the
+  dev target and health endpoints.
+- Prod: human-triggered only; Omni prepares the release/rollback notes and
+  waits for explicit approval.
+- Persistent VM env (kube context, paths, CI variables) is configured by
+  `omni-init`; secrets stay in `.omni-local/`.
 
 ### Update tiers
 
@@ -760,24 +845,34 @@ This is a planned feature; no provisioning script exists in Omni yet.
 
 ## 14. Acceptance criteria
 
-- [ ] A new project has four private repositories and a valid registry.
-- [ ] All four repositories are cloned inside one project container; no
-      per-repository environment.
-- [ ] `opencode debug agent` shows the project's T1/T2/T3 models.
-- [ ] A smoke task creates a worktree, branch, and PR to `develop`.
-- [ ] The control plane records the task and the dashboard shows its status.
-- [ ] A completion notification is received for done/blocked.
-- [ ] The VM is reachable via Tailscale or Cloudflare Access; no public ports.
-- [ ] No host secrets or host home are mounted in the container.
-- [ ] The single secrets file is outside the repo, mode 600, untracked; the
-      provisioning script rejects a tracked or world-readable file.
-- [ ] No secret appears in cloud-init, the spec, logs, argv, or the repository.
-- [ ] Kimi is authenticated with `KIMI_API_KEY` and verified without a browser
-      login.
-- [ ] If Claude is used, the one-time Claude CLI OAuth login works on the VM;
-      no OAuth token is in the repo or the one secrets file.
+- [ ] A base Omni VM exists (Proxmox default, or local VM option) with
+      OpenCode + Omni installed globally.
+- [ ] `omni-init` asks the required questions and validates every item; it
+      refuses to continue when something is missing.
+- [ ] Four private repositories are cloned inside the project directory; there
+      is one environment (container or VM) per project, never per repository.
+- [ ] `.omni-local/` sits at the project root, outside the four repos, mode
+      700/600, untracked; existing SSH keys were provided by the operator (no
+      generated keys).
+- [ ] GitHub is authenticated with a fine-grained PAT scoped to the four repos;
+      repo creation, visibility, and branch protection remain human.
+- [ ] Proxmox API token works (or the documented SSH fallback is used); local
+      VM uses KVM/libvirt.
+- [ ] `.omni/project.yaml`, registry, and `tiers.json` are written;
+      `opencode debug agent` shows the project T1/T2/T3 models; Kimi/Zen/MiMo
+      keys are verified; Claude is only via Zen; local models excluded.
+- [ ] Reserved ports are free and recorded; dev/prod deploy targets are
+      validated; existing SSH public keys are installed where access exists;
+      persistent VM environment is configured.
+- [ ] Execution-ready documents in `decision_logs` have no Open Questions; the
+      owner says "go"; no questions are asked during the build.
+- [ ] Manual-test approval stops the build; after approval, merge to `develop`
+      (merge commit) is automatic; `main` and production deploy remain human.
+- [ ] Inside the sandbox, build/test commands are `allow`; the Never-tier list
+      remains; the host permission config stays conservative.
 - [ ] A VM snapshot/restore is tested.
-- [ ] No release/tag/main merge happens without explicit human approval.
+- [ ] No secret appears in the repositories, git history, logs, cloud-init, or
+      argv; no release/tag/main merge happens without explicit human approval.
 
 ---
 
@@ -787,17 +882,21 @@ This is a planned feature; no provisioning script exists in Omni yet.
 |---|---|
 | 42 agents, 21 skills | Current |
 | Four-repo registry and orchestrator flow | Current |
-| Per-project tiers via project-local agents | Current (manual); helper planned |
+| Per-project tiers via project-local agents | Current (manual); `omni-set-tiers` planned |
 | Kimi T1 / DeepSeek T2/T3 / Seedream image agent | Current |
-| Kimi API-key provider in the VM | Current; fully automatable |
-| Claude Code subscription on the VM | Design; one-time interactive OAuth login |
-| `omni-login` post-provision provider step | Planned |
-| VM placement: Proxmox default / host VM option | Design; provisioning manual |
-| Docker/VM sandbox | Design; provisioning manual |
-| Single never-committed secrets file | Design; enforced by provisioning script (planned) |
-| Tailscale/Cloudflare access | Design; setup manual |
+| Kimi/Zen/MiMo API keys | Current |
+| Claude via Zen (no Claude Code OAuth) | Design; policy exception if used |
+| Local models | Excluded |
+| Base Omni VM + project containers | Design; `omni-init` planned |
+| Local VM (KVM/libvirt) option | Design |
+| Proxmox API token / SSH fallback | Proxmox SSH works; API token pending |
+| In-clone `.omni-local/` with existing SSH keys | Design; enforced by `omni-init` planned |
+| GitHub fine-grained PAT | Current/manual |
+| Execution-ready docs + "go" + no-questions | Design; `omni-init` planned |
+| Ports, deploy targets, persistent VM env | Design |
+| Remote access (Tailscale/Cloudflare) | Operator-configured; `omni-init` prints steps |
 | Control plane task ledger/dashboard/notifications | Planned |
-| One-command provisioning | Planned |
+| One-command `omni-init` | Planned |
 | Automated completeness dashboard | Planned |
 
 ---
@@ -869,13 +968,21 @@ docker run --rm -it \
   --read-only --tmpfs /tmp:rw,size=2g \
   --cap-drop=ALL --security-opt=no-new-privileges \
   --pids-limit=512 --memory=8g --cpus=4 \
-  --mount type=bind,src=/srv/omni/acme,dst=/workspace,rw \
+  --mount type=bind,src=/home/builder/workspace/acme,dst=/workspace,rw \
   --network omni-egress \
-  -e OPENCODE_ZEN_API_KEY -e KIMI_API_KEY -e GITHUB_TOKEN \
+  --env-file /home/builder/workspace/acme/.omni-local/env \
   omni-builder:latest
 ```
 
+The project root (including `.omni-local/`) is mounted at `/workspace`; no host
+home is mounted. The `omni-open` wrapper also loads `.omni-local/env` for the
+agent process.
+
 ## Appendix D — Remote access
+
+Remote access is configured by the operator; `omni-init` prints these steps and
+verifies the connection. No remote-access tokens are required in `.omni-local/`
+by default.
 
 Tailscale:
 
@@ -947,41 +1054,56 @@ Git cannot create refs or worktrees when the filesystem is full. Keep at least
 worktrees, snapshots, or model caches. Alert at 80% and stop autonomous runs at
 90%. A full disk is a hard failure, not a warning.
 
-## Appendix I — Secrets file template
+## Appendix I — `.omni-local/` template
 
-Path: `~/.config/omni/<product>.secrets` (outside the repo), mode `600`.
-Names only; values come from the secret manager.
+Location: `<project>/.omni-local/` — project root, sibling of the four repos.
+Never tracked. Directory `700`; files `600`; if the project root is a git
+repository add `.omni-local/` to `.git/info/exclude` (and `.gitignore` as
+defense-in-depth).
 
-```dotenv
-# Model providers (policy-approved only)
-KIMI_API_KEY=<from secret manager>
-OPENCODE_ZEN_API_KEY=<from secret manager>
-XIAOMI_MIMO_API_KEY=<from secret manager>   # optional
-
-# GitHub (scoped to the four repos; never org admin)
-GITHUB_TOKEN=<from secret manager>
-# or: GITHUB_DEPLOY_KEY_PATH=<path to deploy key>
-
-# Proxmox (least privilege; clone/config/datastore only)
-PROXMOX_VE_ENDPOINT=<from secret manager>
-PROXMOX_VE_API_TOKEN=<from secret manager>
-
-# Remote access (one of)
-TAILSCALE_AUTH_KEY=<from secret manager>
-# or: CLOUDFLARE_TUNNEL_TOKEN=<from secret manager>
-
-# Notifications (optional)
-NTFY_URL=<from secret manager>
-NTFY_TOPIC=<from secret manager>
-NTFY_TOKEN=<from secret manager>
+```
+.omni-local/
+├── env                        # model keys, GitHub PAT, Proxmox token, deploy tokens
+└── ssh/                       # EXISTING deploy keys (id_*, .pub), mode 600
 ```
 
-The provisioning script reads this file locally, verifies `600`, verifies it is
-not inside a git worktree or tracked by git, and injects the values into the VM
-runtime store over SSH. The file itself is never copied into the project
-repository or cloud-init.
+`env` names only:
 
-> **Claude OAuth note:** the template above is for API keys/tokens only. Claude
-> Code subscription credentials are produced by the interactive Claude CLI login
-> in the VM user profile (keychain/`~/.claude`); they are never stored in this
-> file, the repository, or cloud-init.
+```dotenv
+# Model providers (policy-approved; Claude, if used, via Zen below)
+KIMI_API_KEY=<from the operator's key store>
+OPENCODE_ZEN_API_KEY=<from the operator's key store>
+XIAOMI_MIMO_API_KEY=<from the operator's key store>     # optional
+
+# GitHub: fine-grained PAT scoped to the four repos (never org admin)
+GITHUB_TOKEN=<from the operator's key store>
+
+# Proxmox: least-privilege API token (preferred); SSH fallback does not use this
+PROXMOX_VE_ENDPOINT=<from the operator's key store>
+PROXMOX_VE_API_TOKEN=<from the operator's key store>
+
+# Optional notification tokens
+NTFY_URL=<from the operator's key store>
+NTFY_TOPIC=<from the operator's key store>
+NTFY_TOKEN=<from the operator's key store>
+```
+
+```gitignore
+# defense-in-depth; only if the project root is a git repository
+.omni-local/
+```
+
+Rules:
+
+- The operator copies **existing** SSH keys into `.omni-local/ssh/`; the script
+  does not generate keys. Matching public keys are installed on reachable
+  dev/prod targets by the script.
+- No Claude Code OAuth tokens: Claude, if used, is accessed through
+  `OPENCODE_ZEN_API_KEY` (and is an Anthropic-model policy exception).
+- No values are committed; never paste secrets into the repository, prompts,
+  logs, cloud-init, or command-line arguments.
+- Backups and VM snapshots contain `.omni-local/`: protect them (disk
+  encryption, restricted access), and rotate/remove keys at project end.
+- Remote access (Tailscale/Cloudflare) is configured by the operator; no tokens
+  are required in `.omni-local/` by default.
+

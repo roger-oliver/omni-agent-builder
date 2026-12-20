@@ -19,7 +19,29 @@ Implemented in this repo:
 - 41 OpenCode agent prompt files under `.opencode/agent/`
 - 21 reusable OpenCode skills under `.opencode/skills/`
 - Global setup scripts under `scripts/` (installer + interactive project setup for bash and fish)
+- Project-agnostic Proxmox base-VM provisioning (`scripts/omni-vm.py`, JSON config, native Proxmox API + base bootstrap)
 - `docs/vocabulary.md` (shared jargon glossary) and `docs/agent-skill-audit-2026-09-28.md` (revision tracking)
+
+## Base VM provisioning (Proxmox)
+
+The base VM is project-agnostic: projects are configured in separate JSON files
+and are not referenced by the VM config, VM name, or Proxmox provisioning.
+See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
+
+```bash
+# Example config lives in the repo; your machine-specific file stays outside it.
+cp config/omni-vm.example.json ~/.config/omni/omni-vm.json
+chmod 600 ~/.config/omni/omni-vm.json
+$EDITOR ~/.config/omni/omni-vm.json
+
+python3 scripts/omni-vm.py validate --config ~/.config/omni/omni-vm.json
+python3 scripts/omni-vm.py plan     --config ~/.config/omni/omni-vm.json
+python3 scripts/omni-vm.py apply    --config ~/.config/omni/omni-vm.json   # owner-triggered
+```
+
+Project config example: `config/projects/locateflow.example.json` (separate
+from the VM config). The base bootstrap installs Docker, OpenCode, and Omni
+without project names or secrets.
 
 ## Installation
 

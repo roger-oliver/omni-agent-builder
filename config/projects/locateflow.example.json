@@ -1,0 +1,71 @@
+{
+  "project": "locateflow",
+  "name": "LocateFlow",
+  "description": "Geoinformation load/serve platform (example project config; no secrets).",
+  "stack": {
+    "backend": "rust",
+    "frontend": "vue",
+    "database": "postgres"
+  },
+  "repos": {
+    "decision_logs": {
+      "ssh_url": "git@github.com:roger-oliver/locateflow_decision_logs.git",
+      "local_path": "locateflow_decision_logs",
+      "purpose": "strategy, requirements, ADRs, traceability, release notes"
+    },
+    "ui_design": {
+      "ssh_url": "git@github.com:roger-oliver/locateflow_ui_design.git",
+      "local_path": "locateflow_ui_design",
+      "purpose": "wireframes, design tokens, UX specs, exported prototypes"
+    },
+    "frontend": {
+      "ssh_url": "git@github.com:roger-oliver/locateflow_frontend_apps.git",
+      "local_path": "locateflow_frontend_apps",
+      "purpose": "frontend source code"
+    },
+    "backend": {
+      "ssh_url": "git@github.com:roger-oliver/locateflow_backend_services.git",
+      "local_path": "locateflow_backend_services",
+      "purpose": "Rust/Actix-web/sqlx backend services"
+    },
+    "deploy": {
+      "ssh_url": "git@github.com:roger-oliver/locateflow_deploy.git",
+      "local_path": "locateflow_deploy",
+      "purpose": "Kustomize manifests, Argo CD Applications, deploy runbooks"
+    },
+    "www": {
+      "ssh_url": "git@github.com:roger-oliver/locateflow_www.git",
+      "local_path": "locateflow_www",
+      "purpose": "institutional website (Astro static)"
+    }
+  },
+  "tiers": {
+    "t1": "kimi-code/k3.1-pro",
+    "t2": "opencode/deepseek-v4.1-flash",
+    "t3": "opencode/deepseek-v4.1-flash"
+  },
+  "ports": {
+    "range": "18100-18199",
+    "prototype_http": 18100,
+    "api": 18101
+  },
+  "local_env": {
+    "runtime": "docker",
+    "cwd": "locateflow_backend_services",
+    "services": [
+      {
+        "name": "db",
+        "kind": "database",
+        "engine": "postgres",
+        "container": "postgis-container",
+        "host": "127.0.0.1",
+        "port": 5432
+      }
+    ],
+    "scripts": {
+      "up": "bash scripts/dev-up.sh",
+      "down": "bash scripts/dev-down.sh",
+      "migrate": "bash docs/qa/migrate_stac_qa.sh"
+    }
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Omni base VM provisioning config",
+  "description": "Project-agnostic Proxmox VM definition. Project files are separate.",
+  "type": "object",
+  "required": ["provider", "proxmox", "vm"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "provider": {"const": "proxmox"},
+    "proxmox": {
+      "type": "object",
+      "required": ["node"],
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {"type": "string"},
+        "endpoint_env": {"type": "string"},
+        "api_token_env": {"type": "string"},
+        "token_id": {"type": "string"},
+        "token_secret_file": {"type": "string"},
+        "insecure": {"type": "boolean"},
+        "timeout": {"type": "integer", "minimum": 1},
+        "node": {"type": "string", "minLength": 1}
+      }
+    },
+    "vm": {
+      "type": "object",
+      "required": [
+        "name", "vm_id", "image", "storage", "import_storage", "cores",
+        "memory_mb", "disk_gb", "bridge", "network", "cloud_init"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+        "vm_id": {"type": "integer", "minimum": 100},
+        "image": {
+          "type": "object",
+          "required": ["url", "filename"],
+          "additionalProperties": false,
+          "properties": {
+            "url": {"type": "string", "pattern": "^https?://"},
+            "filename": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]+\\.(qcow2|img|raw|vma|tar)$"},
+            "checksum": {"type": ["string", "null"]},
+            "checksum_algorithm": {"type": ["string", "null"]}
+          }
+        },
+        "storage": {"type": "string", "minLength": 1},
+        "import_storage": {"type": "string", "minLength": 1},
+        "cores": {"type": "integer", "minimum": 1},
+        "cpu_type": {"type": "string", "minLength": 1},
+        "memory_mb": {"type": "integer", "minimum": 512},
+        "disk_gb": {"type": "integer", "minimum": 1},
+        "ostype": {"type": "string", "minLength": 1},
+        "bridge": {"type": "string", "minLength": 1},
+        "network": {
+          "type": "object",
+          "required": ["ipv4", "prefix", "gateway", "dns"],
+          "additionalProperties": false,
+          "properties": {
+            "ipv4": {"type": "string", "pattern": "^[0-9.]+$"},
+            "prefix": {"type": "integer", "minimum": 8, "maximum": 30},
+            "gateway": {"type": "string", "pattern": "^[0-9.]+$"},
+            "dns": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+          }
+        },
+        "cloud_init": {
+          "type": "object",
+          "required": ["user", "ssh_public_key_path"],
+          "additionalProperties": false,
+          "properties": {
+            "user": {"type": "string", "pattern": "^[a-z_][a-z0-9_-]*$"},
+            "ssh_public_key_path": {"type": "string", "minLength": 1}
+          }
+        },
+        "agent": {"type": "boolean"},
+        "onboot": {"type": "boolean"},
+        "tags": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "ssh": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user": {"type": "string", "minLength": 1},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "use_agent": {"type": "boolean"},
+        "public_key_path": {"type": "string", "minLength": 1},
+        "private_key_path": {"type": "string", "minLength": 1},
+        "known_hosts_path": {"type": "string", "minLength": 1}
+      }
+    },
+    "bootstrap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "user": {"type": "string", "minLength": 1},
+        "docker": {"type": "boolean"},
+        "workspace_root": {"type": "string", "minLength": 1},
+        "extra_packages": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "opencode": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "install_url": {"type": "string", "pattern": "^https?://"},
+            "version": {"type": ["string", "null"]}
+          }
+        },
+        "omni": {
+          "type": "object",
+          "required": ["target_dir"],
+          "additionalProperties": false,
+          "properties": {
+            "source": {"enum": ["local", "git"]},
+            "path": {"type": "string"},
+            "repo_url": {"type": "string"},
+            "ref": {"type": "string"},
+            "target_dir": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    }
+  }
+}

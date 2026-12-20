@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Project-agnostic base VM bootstrap for Omni.
+# Runs on the Debian 13 base VM as root (normally via `sudo -n bash -s -- ...`).
+# Installs base tooling, OpenCode, and an Omni checkout; it never installs or
+# references any project. No secrets, tokens, or private keys go here.
+set -euo pipefail
+
+TARGET_USER=""
+WORKSPACE_ROOT=""
+OMNI_DIR=""
+OMNI_SOURCE="local"
+OMNI_REPO_URL=""
+OMNI_REF="develop"
+INSTALL_DOCKER="true"
+OPENCODE_INSTALL_URL="https://opencode.ai/install"
+OPENCODE_VERSION=""
+EXTRA_PACKAGES=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --user) TARGET_USER="$2"; shift 2 ;;
+    --workspace-root) WORKSPACE_ROOT="$2"; shift 2 ;;
+    --omni-dir) OMNI_DIR="$2"; shift 2 ;;
+    --omni-source) OMNI_SOURCE="$2"; shift 2 ;;
+    --omni-repo-url) OMNI_REPO_URL="$2"; shift 2 ;;
+    --omni-ref) OMNI_REF="$2"; shift 2 ;;
+    --docker) INSTALL_DOCKER="$2"; shift 2 ;;
+    --opencode-install-url) OPENCODE_INSTALL_URL="$2"; shift 2 ;;
+    --opencode-version) OPENCODE_VERSION="$2"; shift 2 ;;
+    --extra-packages) EXTRA_PACKAGES="$2"; shift 2 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+if [ -z "$TARGET_USER" ] || [ -z "$WORKSPACE_ROOT" ] || [ -z "$OMNI_DIR" ]; then
+  echo "usage: omni-vm-bootstrap.sh --user U --workspace-root DIR --omni-dir DIR ..." >&2
+  exit 2
+fi
+if ! id "$TARGET_USER" >/dev/null 2>&1; then
+  echo "target user does not exist: $TARGET_USER" >&2
+  exit 1
+fi
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+if [ -z "$TARGET_HOME" ]; then
+  echo "could not determine home for $TARGET_USER" >&2
+  exit 1
+fi
+
+echo "[bootstrap] installing base packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends \
+  ca-certificates curl git jq unzip tmux make python3 sudo qemu-guest-agent
+if [ -n "${EXTRA_PACKAGES// /}" ]; then
+  # shellcheck disable=SC2086
+  apt-get install -y --no-install-recommends $EXTRA_PACKAGES
+fi
+systemctl enable --now qemu-guest-agent || true
+
+if [ "$INSTALL_DOCKER" = "true" ]; then
+  echo "[bootstrap] installing Docker"
+  apt-get install -y --no-install-recommends docker.io
+  systemctl enable --now docker || true
+  usermod -aG docker "$TARGET_USER" || true
+fi
+
+echo "[bootstrap] creating workspace root $WORKSPACE_ROOT"
+install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$WORKSPACE_ROOT"
+
+install_opencode() {
+  if [ -z "$OPENCODE_INSTALL_URL" ]; then
+    echo "[bootstrap] OpenCode install url empty; skipping"
+    return
+  fi
+  local tmp
+  tmp="$(mktemp)"
+  curl -fsSL "$OPENCODE_INSTALL_URL" -o "$tmp"
+  if [ -n "$OPENCODE_VERSION" ]; then
+    runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" bash "$tmp" --version "$OPENCODE_VERSION"
+  else
+    runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" bash "$tmp"
+  fi
+  rm -f "$tmp"
+  local bin="$TARGET_HOME/.opencode/bin/opencode"
+  if [ -x "$bin" ]; then
+    ln -sf "$bin" /usr/local/bin/opencode
+    echo "[bootstrap] OpenCode installed: $(runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" "$bin" --version 2>/dev/null || echo present)"
+  else
+    echo "[bootstrap] OpenCode installer finished but $bin is missing" >&2
+    exit 1
+  fi
+}
+install_opencode
+
+if [ "$OMNI_SOURCE" = "git" ]; then
+  echo "[bootstrap] cloning Omni into $OMNI_DIR"
+  if [ ! -d "$OMNI_DIR/.git" ]; then
+    runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" git clone --branch "$OMNI_REF" "$OMNI_REPO_URL" "$OMNI_DIR"
+  fi
+fi
+
+if [ -d "$OMNI_DIR" ]; then
+  chown -R "$TARGET_USER:$TARGET_USER" "$OMNI_DIR"
+  if [ -f "$OMNI_DIR/scripts/install.sh" ]; then
+    echo "[bootstrap] running Omni installer"
+    runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" bash "$OMNI_DIR/scripts/install.sh"
+  fi
+  GLOBAL_OPENCODE="$TARGET_HOME/.config/opencode"
+  install -d -m 0755 -o "$TARGET_USER" -g "$TARGET_USER" "$GLOBAL_OPENCODE/agents" "$GLOBAL_OPENCODE/skills"
+  if [ -d "$OMNI_DIR/.opencode/agent" ]; then
+    cp -a "$OMNI_DIR/.opencode/agent/." "$GLOBAL_OPENCODE/agents/"
+  fi
+  if [ -d "$OMNI_DIR/.opencode/skills" ]; then
+    cp -a "$OMNI_DIR/.opencode/skills/." "$GLOBAL_OPENCODE/skills/"
+  fi
+  chown -R "$TARGET_USER:$TARGET_USER" "$GLOBAL_OPENCODE"
+else
+  echo "[bootstrap] Omni directory not found: $OMNI_DIR" >&2
+  exit 1
+fi
+
+cat <<EOF
+[bootstrap] done
+  user:          $TARGET_USER
+  workspace:     $WORKSPACE_ROOT
+  omni checkout: $OMNI_DIR
+  next: supply OpenCode/model credentials through your operator secret store
+        and configure projects separately from the VM config.
+EOF

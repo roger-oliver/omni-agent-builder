@@ -37,6 +37,8 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `config/omni-vm.schema.json` | JSON Schema describing the VM config shape | Yes |
 | `config/projects/example-project.example.json` | Generic example project config | Yes |
 | `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
+| `scripts/omni-project.py` | Project workspace/container runner on the VM | Yes |
+| `config/opencode-sandbox-permissions.json` | Permissive VM/project OpenCode permission profile | Yes |
 | `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
 | `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
 
@@ -207,14 +209,68 @@ Project files live outside the VM config under
 | `project` | Yes | Project slug (e.g. `example-product`). |
 | `name` | No | Human-readable name. |
 | `description` | No | Short description. |
+| `workspace` | No | Project directory on the VM; default `~/workspace/<project>`. |
 | `stack` | Yes | `backend` (`rust`/`python`/`csharp`), `frontend` (`vue`/`react`), `database` (e.g. `postgres`). |
-| `repos` | Yes | Map of repository role to `{ssh_url, local_path, purpose}`. Roles are arbitrary; the example uses the four core roles and extra roles (`deploy`, `www`) are allowed. `local_path` is relative to the project workspace. |
+| `repos` | Yes | Map of repository role to `{ssh_url, local_path, purpose, branch?}`. Roles are arbitrary; the example uses the four core roles and extra roles (`deploy`, `www`) are allowed. `local_path` is relative to the project workspace. Optional `branch` selects the branch at clone time. |
 | `tiers` | No | Per-project model tier IDs (`t1`, `t2`, `t3`). Defaults match the Omni model policy. |
+| `container` | No | Optional project container settings: `enabled` (default `true`), `name` (default `omni-<project>`), `image` (default `debian:trixie-slim`), `memory` (default `4g`), `cpus` (default `2`). |
 | `ports` | No | Reserved port range and prototype/API ports. |
 | `local_env` | No | Local runtime definition: `runtime`, `cwd`, `services` (name/kind/engine/container/host/port), and `scripts` (`up`, `down`, `migrate`). |
 
-The VM config never reads this file. Project container/workspace provisioning
-is the next slice; it will consume these per-project files.
+The VM config never reads this file.
+
+### Project provisioning (`omni-project.py`)
+
+Run on the VM as the project user (`debian`) after placing the project config
+on the VM (`~/.config/omni/projects/<slug>.json`):
+
+```bash
+python3 scripts/omni-project.py validate --config ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-project.py plan     --config ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>.json --yes
+```
+
+`apply`:
+
+- creates the workspace, `.omni/`, `.omni-local/` (700), `.omni-local/ssh/`
+  (700), and `.worktrees/`;
+- clones/verifies every configured repo; existing SSH keys under
+  `.omni-local/ssh/` or the SSH agent are used for Git; HTTPS repos can use
+  `GITHUB_TOKEN` from `.omni-local/env` through a temporary askpass helper;
+- writes `.omni/project.json`, `.omni/orchestrator.config.json`,
+  `.omni/tiers.json`, `.omni/repo-registry.schema.json`, and a project-local
+  `opencode.json` with the permissive sandbox permission profile;
+- starts/reuses a persistent Docker container named `omni-<project>` with the
+  workspace mounted at `/workspace`, no Docker socket, `cap-drop ALL`,
+  `no-new-privileges`, memory/CPU limits, and host OpenCode binary/config
+  mounted when available.
+
+No secret values are generated or printed. If a private repo cannot be cloned,
+the script stops with the missing-access hint; place an existing SSH key in
+`.omni-local/ssh/` (or configure the SSH agent) and rerun.
+
+#### VM/project sandbox permissions
+
+`omni-vm-bootstrap.sh` writes a global `~/.config/opencode/opencode.json` with
+the permissive profile from `config/opencode-sandbox-permissions.json`;
+`omni-project.py` writes the same profile into each project `opencode.json`.
+This is intended for the disposable VM/project sandbox:
+
+- `bash.*` defaults to `allow`, so normal shell/build/test commands run
+  without prompting;
+- `ask` is retained for merges/pushes/deploys touching `main`, `prod`, or
+  `release` branches, `gh pr merge`, `gh release`, `gh workflow run *deploy*`,
+  `kubectl` mutations, `helm` release actions, `argocd`, `tofu/terraform apply`
+  or destroy, `ansible-playbook`, `make deploy/release/apps/prod/down/destroy`,
+  and production image/compose actions;
+- the deny list remains: `rm -rf*`, force-push/delete, repo create/delete/edit,
+  `git remote add/remove`, `git init`, `sudo`, `chown`, `dd`, `mkfs*`,
+  shutdown/reboot;
+- `external_directory` is allowed inside the dedicated sandbox.
+
+Permissions are guardrails, not a security boundary. Keep GitHub branch
+protection for `main`, production deploy credentials outside the VM, and human
+approval for production.
 
 ### What `omni-vm.py` does
 

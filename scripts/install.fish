@@ -41,7 +41,7 @@ echo ""
 print_info "Repo: $REPO_DIR"
 
 # Validate source files exist
-for f in setup-omni-project.sh setup-omni-project.fish omni-vm.py omni-vm-bootstrap.sh omni-config.py
+for f in setup-omni-project.sh setup-omni-project.fish omni-vm.py omni-vm-bootstrap.sh omni-config.py omni-project.py
     if not test -f "$REPO_DIR/scripts/$f"
         print_error "Missing: $REPO_DIR/scripts/$f"
         exit 1
@@ -80,17 +80,21 @@ print_success "Installed omni-refresh-permissions + autonomy-map.json"
 install -m 755 "$REPO_DIR/scripts/omni-vm.py" "$DEST/omni-vm.py"
 install -m 755 "$REPO_DIR/scripts/omni-vm-bootstrap.sh" "$DEST/omni-vm-bootstrap.sh"
 install -m 755 "$REPO_DIR/scripts/omni-config.py" "$DEST/omni-config.py"
-print_success "Installed omni-vm.py + omni-vm-bootstrap.sh + omni-config.py"
+install -m 755 "$REPO_DIR/scripts/omni-project.py" "$DEST/omni-project.py"
+install -m 644 "$REPO_DIR/config/opencode-sandbox-permissions.json" "$DEST/opencode-sandbox-permissions.json"
+print_success "Installed omni-vm.py + omni-vm-bootstrap.sh + omni-config.py + omni-project.py + sandbox permissions"
 
 # PATH entry points
 ln -sfn "$DEST/setup-omni-project.sh"   "$BIN_DIR/setup-omni"
 ln -sfn "$DEST/setup-omni-project.fish" "$BIN_DIR/setup-omni.fish"
 ln -sfn "$DEST/omni-vm.py" "$BIN_DIR/omni-vm"
 ln -sfn "$DEST/omni-config.py" "$BIN_DIR/omni-config"
+ln -sfn "$DEST/omni-project.py" "$BIN_DIR/omni-project"
 print_success "Linked $BIN_DIR/setup-omni"
 print_success "Linked $BIN_DIR/setup-omni.fish"
 print_success "Linked $BIN_DIR/omni-vm"
 print_success "Linked $BIN_DIR/omni-config"
+print_success "Linked $BIN_DIR/omni-project"
 
 # PATH check
 if contains -- "$BIN_DIR" $PATH
@@ -107,6 +111,7 @@ print_success "Install complete!"
 echo ""
 echo "Usage (from any project directory):"
 echo "  omni-config init-vm | init-project <slug> | validate"
+echo "  omni-project validate|plan|apply --config <project.json>"
 echo "  omni-vm validate|plan|apply --config <omni-vm.json>"
 echo "  setup-omni            # bash/zsh"
 echo "  setup-omni.fish       # fish"

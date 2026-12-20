@@ -148,8 +148,24 @@ Projects are separate files, not part of the VM spec. Generic example:
 
 Operator project configs live at `~/.config/omni/projects/<slug>.json` and may
 use arbitrary repository roles (for example LocateFlow's six-repo layout). No
-secrets belong in project files. Project container/workspace provisioning will
-consume these files in the next slice; it is not part of VM provisioning.
+secrets belong in project files. Project container/workspace provisioning is
+handled by `scripts/omni-project.py` on the VM:
+
+```bash
+python3 scripts/omni-project.py validate --config ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-project.py plan     --config ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>.json --yes
+```
+
+It creates the workspace, clones/verifies repos, writes `.omni/*` and a
+permissive project `opencode.json`, and starts the project Docker container.
+
+The VM bootstrap installs a permissive OpenCode sandbox profile
+(`config/opencode-sandbox-permissions.json`): shell commands default to
+`allow`; merges/pushes/deploys to `main`, `prod`, or `release` and deploy
+commands remain `ask`; the deny list remains. `external_directory` is allowed
+inside the dedicated VM sandbox. Branch protection/main deployment credentials
+remain the real security boundary.
 
 ## Security and safety
 

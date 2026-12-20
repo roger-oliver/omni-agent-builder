@@ -147,11 +147,27 @@ if [ -d "$OMNI_DIR" ]; then
   chown -R "$TARGET_USER:$TARGET_USER" "$GLOBAL_OPENCODE"
   # Make the installed Omni tools available in non-interactive SSH sessions too.
   if [ -d "$TARGET_HOME/.local/bin" ]; then
-    for tool in omni-vm omni-config setup-omni setup-omni.fish omni-refresh-permissions; do
+    for tool in omni-vm omni-config omni-project setup-omni setup-omni.fish omni-refresh-permissions; do
       if [ -e "$TARGET_HOME/.local/bin/$tool" ]; then
         ln -sf "$TARGET_HOME/.local/bin/$tool" "/usr/local/bin/$tool"
       fi
     done
+  fi
+  # Give the VM/project sandbox broad shell freedom while keeping main/prod
+  # merge/deploy commands and the deny list gated.
+  if [ -f "$OMNI_DIR/opencode.json" ] && [ -f "$OMNI_DIR/config/opencode-sandbox-permissions.json" ]; then
+    python3 - "$OMNI_DIR/opencode.json" "$OMNI_DIR/config/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json" <<'PY'
+import json, sys
+from pathlib import Path
+base = json.loads(Path(sys.argv[1]).read_text())
+perm = json.loads(Path(sys.argv[2]).read_text())
+base["permission"] = perm
+Path(sys.argv[3]).write_text(json.dumps(base, indent=2) + "\n")
+Path(sys.argv[4]).write_text(json.dumps(perm, indent=2) + "\n")
+PY
+    chown "$TARGET_USER:$TARGET_USER" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json"
+    chmod 644 "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json"
+    echo "[bootstrap] wrote permissive VM OpenCode config ($GLOBAL_OPENCODE/opencode.json)"
   fi
   if [ -f "$TARGET_HOME/.bashrc" ] && ! grep -q 'HOME/.local/bin' "$TARGET_HOME/.bashrc"; then
     printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$TARGET_HOME/.bashrc"

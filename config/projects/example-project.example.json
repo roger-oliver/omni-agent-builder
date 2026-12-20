@@ -11,28 +11,40 @@
     "decision_logs": {
       "ssh_url": "git@github.com:your-org/example-product-decisions.git",
       "local_path": "decision_logs",
-      "purpose": "strategy, requirements, ADRs, traceability, release notes"
+      "purpose": "strategy, requirements, ADRs, traceability, release notes",
+      "branch": "develop"
     },
     "ui_design": {
       "ssh_url": "git@github.com:your-org/example-product-ui.git",
       "local_path": "ui_design",
-      "purpose": "wireframes, design tokens, UX specs, exported prototypes"
+      "purpose": "wireframes, design tokens, UX specs, exported prototypes",
+      "branch": "main"
     },
     "frontend": {
       "ssh_url": "git@github.com:your-org/example-product-frontend.git",
       "local_path": "frontend",
-      "purpose": "frontend source code"
+      "purpose": "frontend source code",
+      "branch": "develop"
     },
     "backend": {
       "ssh_url": "git@github.com:your-org/example-product-backend.git",
       "local_path": "backend",
-      "purpose": "backend source code"
+      "purpose": "backend source code",
+      "branch": "develop"
     }
   },
+  "workspace": "~/workspace/example-product",
   "tiers": {
     "t1": "kimi-code/k3.1-pro",
     "t2": "opencode/deepseek-v4.1-flash",
     "t3": "opencode/deepseek-v4.1-flash"
+  },
+  "container": {
+    "enabled": false,
+    "name": "omni-example-product",
+    "image": "debian:trixie-slim",
+    "memory": "4g",
+    "cpus": "2"
   },
   "ports": {
     "range": "18100-18199",

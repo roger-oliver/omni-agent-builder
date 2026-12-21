@@ -41,7 +41,7 @@ echo ""
 print_info "Repo: $REPO_DIR"
 
 # Validate source files exist
-for f in setup-omni-project.sh setup-omni-project.fish omni-vm.py omni-vm-bootstrap.sh omni-config.py omni-project.py omni-sync-env.py omni-open.sh opencode-wrapper.sh
+for f in setup-omni-project.sh setup-omni-project.fish omni-vm.py omni-vm-bootstrap.sh omni-config.py omni-project.py omni-sync-env.py omni-open.sh opencode-wrapper.sh omni-deploy.py
     if not test -f "$REPO_DIR/scripts/$f"
         print_error "Missing: $REPO_DIR/scripts/$f"
         exit 1
@@ -84,6 +84,7 @@ install -m 755 "$REPO_DIR/scripts/omni-project.py" "$DEST/omni-project.py"
 install -m 755 "$REPO_DIR/scripts/omni-sync-env.py" "$DEST/omni-sync-env.py"
 install -m 755 "$REPO_DIR/scripts/omni-open.sh" "$DEST/omni-open.sh"
 install -m 755 "$REPO_DIR/scripts/opencode-wrapper.sh" "$DEST/opencode-wrapper.sh"
+install -m 755 "$REPO_DIR/scripts/omni-deploy.py" "$DEST/omni-deploy.py"
 install -m 644 "$REPO_DIR/config/opencode-sandbox-permissions.json" "$DEST/opencode-sandbox-permissions.json"
 print_success "Installed omni-vm.py + omni-vm-bootstrap.sh + omni-config.py + omni-project.py + omni-sync-env.py + sandbox permissions"
 
@@ -95,6 +96,7 @@ ln -sfn "$DEST/omni-config.py" "$BIN_DIR/omni-config"
 ln -sfn "$DEST/omni-project.py" "$BIN_DIR/omni-project"
 ln -sfn "$DEST/omni-sync-env.py" "$BIN_DIR/omni-sync-env"
 ln -sfn "$DEST/omni-open.sh" "$BIN_DIR/omni-open"
+ln -sfn "$DEST/omni-deploy.py" "$BIN_DIR/omni-deploy"
 print_success "Linked $BIN_DIR/setup-omni"
 print_success "Linked $BIN_DIR/setup-omni.fish"
 print_success "Linked $BIN_DIR/omni-vm"

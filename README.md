@@ -38,6 +38,7 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `config/omni-providers.example.json` | Generic example cloud-provider config (Kimi/MiMo/Zen, limits, defaults) | Yes |
 | `config/projects/example-project.example.json` | Generic example project config | Yes |
 | `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
+| `scripts/omni-deploy.py` | End-to-end deploy: VM + secrets/SSH sync + project workspace/container | Yes |
 | `scripts/omni-project.py` | Project workspace/container runner on the VM | Yes |
 | `scripts/omni-sync-env.py` | Operator-side secret env push into the project `.omni-local/env` | Yes |
 | `scripts/omni-open.sh` | Explicit project launcher that loads `.omni-local/env` and runs `opencode --standalone` | Yes |
@@ -68,12 +69,20 @@ python3 scripts/omni-config.py validate
 # Read-only Proxmox preflight, then owner-triggered apply
 python3 scripts/omni-vm.py plan  --config ~/.config/omni/omni-vm.json
 python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json
+
+# End-to-end deployment: VM apply + secrets/SSH sync + project workspace/container
+python3 scripts/omni-deploy.py \
+  --vm-config ~/.config/omni/omni-vm.json \
+  --project-config ~/.config/omni/projects/locateflow.json --yes
 ```
 
 `init-vm` refuses to overwrite an existing file unless `--force` is passed.
 `apply` changes nothing until the owner runs it and confirms (or passes
 `--yes`). Post-boot bootstrap installs Docker, OpenCode, an Omni checkout, and
-optionally the Tailscale package; it does not create project containers yet.
+optionally the Tailscale package. `omni-deploy.py` is the recommended
+one-command flow: it runs VM apply, syncs project secrets/SSH keys, uploads the
+project config, and provisions the project workspace/container. `omni-vm.py
+apply` alone does not install project secrets.
 
 Manual alternative: `cp config/omni-vm.example.json ~/.config/omni/omni-vm.json`,
 then `chmod 600` and edit it.

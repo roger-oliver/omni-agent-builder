@@ -103,8 +103,18 @@ python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json
 python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json --yes
 ```
 
-`apply` refuses to proceed if preflight fails (existing VMID, missing storage,
-missing node, API error). `--no-bootstrap` skips the post-boot OpenCode/Omni
+For a complete deployment (VM + provider/secrets/SSH sync + project
+workspace/container), use the operator-side wrapper:
+
+```bash
+python3 scripts/omni-deploy.py \
+  --vm-config ~/.config/omni/omni-vm.json \
+  --project-config ~/.config/omni/projects/locateflow.json --yes
+```
+
+`omni-vm.py apply` alone does not install project secrets. `apply` refuses to
+proceed if preflight fails (existing VMID, missing storage, missing node, API
+error). `--no-bootstrap` skips the post-boot OpenCode/Omni
 bootstrap. If the VM exists but bootstrap was interrupted, re-run only the
 post-boot step:
 

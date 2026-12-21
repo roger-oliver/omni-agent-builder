@@ -56,6 +56,13 @@ def collect_values(project: dict[str, Any], source: str, source_file: str | None
     secrets = project.get("secrets") or {}
     required = secrets.get("required_env") or DEFAULT_REQUIRED
     optional = secrets.get("optional_env") or DEFAULT_OPTIONAL
+    if source == "auto":
+        cfg_source = secrets.get("source_file")
+        if cfg_source and Path(str(cfg_source)).expanduser().is_file():
+            source = "file"
+            source_file = source_file or str(cfg_source)
+        else:
+            source = "process"
     if source == "file":
         path_raw = source_file or secrets.get("source_file")
         if not path_raw:
@@ -137,8 +144,22 @@ def push(project: dict[str, Any], vm: dict[str, Any], values: dict[str, str], dr
     if not host:
         raise SyncError("vm.network.ipv4 is not configured in VM config")
     content = env_content(values)
+    ssh_keys = secrets.get("ssh_keys") or []
+    if not isinstance(ssh_keys, list) or not all(isinstance(x, str) and x for x in ssh_keys):
+        raise SyncError("secrets.ssh_keys must be a list of private-key paths")
+    key_pairs: list[tuple[Path, Path]] = []
+    for raw in ssh_keys:
+        private = Path(raw).expanduser()
+        public = Path(str(private) + ".pub")
+        if not private.is_file():
+            raise SyncError(f"SSH private key not found: {private}")
+        if not public.is_file():
+            raise SyncError(f"SSH public key not found: {public}")
+        key_pairs.append((private, public))
     if dry_run:
         print(f"[dry-run] would write keys {', '.join(values)} to {secrets_file} and {workspace_env}")
+        if key_pairs:
+            print("[dry-run] would upload SSH key pairs: " + ", ".join(p.name for p, _ in key_pairs))
         return secrets_file, workspace_env
     script = (
         "set -eu\n"
@@ -159,7 +180,33 @@ def push(project: dict[str, Any], vm: dict[str, Any], values: dict[str, str], dr
             f"remote env write failed (exit {proc.returncode}): "
             + proc.stderr.decode(errors="replace").strip()[:500]
         )
+    remote_ssh_dir = workspace + "/.omni-local/ssh"
+    for private, public in key_pairs:
+        for source, name, mode in (
+            (private, private.name, "600"),
+            (public, public.name, "644"),
+        ):
+            remote_file = remote_ssh_dir + "/" + name
+            key_script = (
+                "set -eu\n"
+                "umask 077\n"
+                f"mkdir -p {shlex.quote(remote_ssh_dir)}\n"
+                f"chmod 700 {shlex.quote(remote_ssh_dir)}\n"
+                f"cat > {shlex.quote(remote_file)}\n"
+                f"chmod {mode} {shlex.quote(remote_file)}\n"
+            )
+            proc = subprocess.run(
+                ssh_command(vm, str(host)) + [key_script],
+                input=source.read_bytes(), capture_output=True, check=False,
+            )
+            if proc.returncode != 0:
+                raise SyncError(
+                    f"remote SSH key upload failed for {name} (exit {proc.returncode}): "
+                    + proc.stderr.decode(errors="replace").strip()[:500]
+                )
     print(f"[ok] wrote {len(values)} key(s) ({', '.join(values)}) to {secrets_file} and {workspace_env}")
+    if key_pairs:
+        print("[ok] uploaded SSH key pairs: " + ", ".join(p.name for p, _ in key_pairs))
     return secrets_file, workspace_env
 
 
@@ -169,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("push")
     p.add_argument("--project-config", required=True)
     p.add_argument("--vm-config", default=str(Path.home() / ".config/omni/omni-vm.json"))
-    p.add_argument("--source", choices=["process", "file"], default="process")
+    p.add_argument("--source", choices=["process", "file", "auto"], default="auto")
     p.add_argument("--source-file")
     p.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)

@@ -17,6 +17,7 @@ OPENCODE_VERSION=""
 EXTRA_PACKAGES=""
 INSTALL_TAILSCALE="false"
 TAILSCALE_INSTALL_URL="https://tailscale.com/install.sh"
+PROVIDERS_FILE=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -32,6 +33,7 @@ while [ "$#" -gt 0 ]; do
     --extra-packages) EXTRA_PACKAGES="$2"; shift 2 ;;
     --tailscale) INSTALL_TAILSCALE="$2"; shift 2 ;;
     --tailscale-install-url) TAILSCALE_INSTALL_URL="$2"; shift 2 ;;
+    --providers-file) PROVIDERS_FILE="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -158,31 +160,38 @@ if [ -d "$OMNI_DIR" ]; then
   # their per-agent V1 permission blocks, which OpenCode appends after global
   # and project rules (otherwise the old "*: ask" agent rule wins).
   if [ -f "$OMNI_DIR/opencode.json" ] && [ -f "$OMNI_DIR/config/opencode-sandbox-permissions.json" ]; then
-    python3 - "$OMNI_DIR/opencode.json" "$OMNI_DIR/config/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/agents" "$OMNI_DIR/.opencode/agent" <<'PY'
+    python3 - "$OMNI_DIR/opencode.json" "$OMNI_DIR/config/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/agents" "$OMNI_DIR/.opencode/agent" "$PROVIDERS_FILE" <<'PY'
 import json, re, sys
 from pathlib import Path
 base = json.loads(Path(sys.argv[1]).read_text())
 sandbox = json.loads(Path(sys.argv[2]).read_text())
+legacy = base.get("provider") or base.get("providers") or {}
 base.pop("permission", None)
+base.pop("provider", None)
+providers_file = Path(sys.argv[7]) if sys.argv[7] else None
+if providers_file and providers_file.is_file():
+    pdoc = json.loads(providers_file.read_text())
+    if isinstance(pdoc.get("providers"), dict):
+        base["providers"] = pdoc["providers"]
+    defaults = pdoc.get("defaults") or {}
+    for key in ("default_agent", "model", "small_model"):
+        if defaults.get(key):
+            base[key] = defaults[key]
+else:
+    if isinstance(legacy, dict):
+        for prov in legacy.values():
+            if not isinstance(prov, dict):
+                continue
+            for model in (prov.get("models") or {}).values():
+                if isinstance(model, dict) and isinstance(model.get("limit"), dict):
+                    model["limit"].setdefault("input", model["limit"].get("context", 1048576))
+        oc = legacy.get("opencode")
+        if isinstance(oc, dict):
+            models = oc.setdefault("models", {})
+            entry = models.setdefault("deepseek-v4.1-flash", {"name": "DeepSeek V4.1 Flash"})
+            entry["limit"] = {"context": 1048576, "input": 1048576, "output": 393216}
+        base["providers"] = legacy
 base.update(sandbox)
-providers = base.get("provider") or base.get("providers") or {}
-if isinstance(providers, dict):
-    for pname, prov in providers.items():
-        if not isinstance(prov, dict):
-            continue
-        models = prov.get("models")
-        if isinstance(models, dict):
-            for model in models.values():
-                if not isinstance(model, dict):
-                    continue
-                limit = model.get("limit")
-                if isinstance(limit, dict):
-                    limit.setdefault("input", limit.get("context", 1048576))
-    oc = providers.get("opencode")
-    if isinstance(oc, dict):
-        models = oc.setdefault("models", {})
-        entry = models.setdefault("deepseek-v4.1-flash", {"name": "DeepSeek V4.1 Flash"})
-        entry["limit"] = {"context": 1048576, "input": 1048576, "output": 393216}
 Path(sys.argv[3]).write_text(json.dumps(base, indent=2) + "\n")
 Path(sys.argv[4]).write_text(json.dumps(sandbox, indent=2) + "\n")
 
@@ -214,7 +223,7 @@ strip_agent_permissions(Path(sys.argv[6]))
 PY
     chown "$TARGET_USER:$TARGET_USER" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json"
     chmod 644 "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json"
-    echo "[bootstrap] wrote permissive V2 VM OpenCode config and stripped agent permission blocks"
+    echo "[bootstrap] wrote permissive V2 VM OpenCode config from provider/sandbox configuration and stripped agent permission blocks"
   fi
   if [ -f "$TARGET_HOME/.bashrc" ] && ! grep -q 'HOME/.local/bin' "$TARGET_HOME/.bashrc"; then
     printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$TARGET_HOME/.bashrc"

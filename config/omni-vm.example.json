@@ -29,7 +29,9 @@
       "ipv4": "192.0.2.10",
       "prefix": 24,
       "gateway": "192.0.2.1",
-      "dns": ["192.0.2.1"]
+      "dns": [
+        "192.0.2.1"
+      ]
     },
     "cloud_init": {
       "user": "debian",
@@ -37,7 +39,10 @@
     },
     "agent": true,
     "onboot": true,
-    "tags": ["omni", "base"]
+    "tags": [
+      "omni",
+      "base"
+    ]
   },
   "ssh": {
     "user": "debian",
@@ -65,6 +70,7 @@
       "source": "local",
       "path": "",
       "target_dir": "/home/debian/omni-agent-builder"
-    }
+    },
+    "providers_file": ""
   }
 }

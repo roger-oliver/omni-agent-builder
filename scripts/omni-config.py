@@ -82,6 +82,7 @@ def default_vm_config() -> dict[str, Any]:
             "enabled": True,
             "user": "debian",
             "docker": True,
+            "providers_file": "",
             "workspace_root": "/home/debian/workspace",
             "extra_packages": [],
             "opencode": {
@@ -140,8 +141,10 @@ def default_project_config(slug: str) -> dict[str, Any]:
         },
         "secrets": {
             "env_file": f"~/.config/omni/secrets/{slug}.env",
+            "source_file": f"~/.config/omni/secrets/{slug}.env",
             "required_env": ["KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN"],
             "optional_env": ["XIAOMI_MIMO_API_KEY"],
+            "ssh_keys": [],
         },
         "ports": {"range": "18100-18199", "prototype_http": 18100, "api": 18101},
         "local_env": {
@@ -306,6 +309,10 @@ def interactive_vm_config(defaults: dict[str, Any]) -> dict[str, Any]:
         )
         boot["extra_packages"] = _ask_list(
             "Extra apt packages", list(boot.get("extra_packages", []))
+        )
+        boot["providers_file"] = _ask(
+            "Operator providers config path (optional)",
+            str(boot.get("providers_file", "")),
         )
         opencode = boot.setdefault("opencode", {})
         opencode["install_url"] = _ask(

@@ -27,7 +27,10 @@ consumed by the next slice.
 ## VM config (project-agnostic)
 
 - **Tracked example:** `config/omni-vm.example.json`
-- **Operator file (not in the repo):** `~/.config/omni/omni-vm.json` (mode 600)
+- **Operator files (not in the repo):** `~/.config/omni/omni-vm.json` (mode
+  600), `~/.config/omni/providers.json` (mode 600), and
+  `~/.config/omni/secrets/<slug>.env` (mode 600)
+- **Provider example:** `config/omni-providers.example.json`
 - **Schema:** `config/omni-vm.schema.json`
 - **Config generator/validator:** `scripts/omni-config.py`
 
@@ -178,11 +181,19 @@ python3 scripts/omni-sync-env.py push \
   --vm-config ~/.config/omni/omni-vm.json
 ```
 
-The project config `secrets` block names `env_file` (remote source path),
-`required_env`, `optional_env`, and optional local `source_file`. Values are
-streamed over SSH stdin and never printed; both the remote source file and
-`.omni-local/env` are mode `600`. The project container is recreated when the
-env content changes.
+The project config `secrets` block names `env_file` (remote path),
+`source_file` (local operator secret file), `required_env`, `optional_env`,
+and `ssh_keys` (local private-key paths; `.pub` siblings are included). Values
+are streamed over SSH stdin and never printed; both the remote source file and
+`.omni-local/env` are mode `600`; SSH key pairs are uploaded to
+`.omni-local/ssh/`. The project container is recreated when the env content
+changes.
+
+Provider/model configuration lives in `~/.config/omni/providers.json` (Kimi,
+MiMo, Zen providers, models, and 1M context limits), referenced by
+`bootstrap.providers_file` in `omni-vm.json`; the bootstrap uploads it and
+generates the VM's OpenCode config from it. The actual operator directory is
+never committed.
 
 The VM bootstrap installs a permissive OpenCode V2 profile
 (`config/opencode-sandbox-permissions.json`): the ordered `permissions` array

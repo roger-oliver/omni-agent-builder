@@ -120,7 +120,7 @@ def validate_project(cfg: dict[str, Any]) -> list[str]:
                 errors.append("secrets.env_file must be a string")
             if secrets.get("source_file") is not None and not isinstance(secrets.get("source_file"), str):
                 errors.append("secrets.source_file must be a string")
-            for key in ("required_env", "optional_env"):
+            for key in ("required_env", "optional_env", "ssh_keys"):
                 value = secrets.get(key)
                 if value is not None and (
                     not isinstance(value, list) or not all(isinstance(x, str) and x for x in value)

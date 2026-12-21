@@ -35,6 +35,7 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 |---|---|---|
 | `config/omni-vm.example.json` | Generic, sanitized VM example using documentation IPs/placeholders | Yes |
 | `config/omni-vm.schema.json` | JSON Schema describing the VM config shape | Yes |
+| `config/omni-providers.example.json` | Generic example cloud-provider config (Kimi/MiMo/Zen, limits, defaults) | Yes |
 | `config/projects/example-project.example.json` | Generic example project config | Yes |
 | `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
 | `scripts/omni-project.py` | Project workspace/container runner on the VM | Yes |
@@ -42,6 +43,8 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `scripts/omni-open.sh` | Project launcher that loads `.omni-local/env` and runs `opencode --standalone` | Yes |
 | `config/opencode-sandbox-permissions.json` | Permissive VM/project OpenCode permission profile | Yes |
 | `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
+| `~/.config/omni/providers.json` | Your cloud provider config (Kimi, MiMo, Zen models, limits, defaults) | No |
+| `~/.config/omni/secrets/<slug>.env` | Operator-side secret env file (API keys; never in git) | No |
 | `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
 
 The repository examples use placeholders such as `pve-node-01.example.net`,
@@ -80,24 +83,35 @@ then `chmod 600` and edit it.
 outside the Omni repository and outside project repositories.
 
 ```text
-~/.config/omni/                 # mode 700
+~/.config/omni/                 # mode 700; operator-owned, never committed
 ├── omni-vm.json               # mode 600; project-agnostic Proxmox VM config
-└── projects/                   # mode 700
-    └── <slug>.json             # mode 600; one file per product/project
+├── providers.json             # mode 600; Kimi / MiMo / Zen providers + limits + defaults
+├── secrets/                   # mode 700
+│   └── <slug>.env             # mode 600; API keys/PATs (source for omni-sync-env)
+└── projects/                  # mode 700
+    └── <slug>.json            # mode 600; one file per product/project
 ```
 
 - `omni-vm.json` describes the base VM only: Proxmox node/endpoint/token
   reference, VM identity/resources/network, SSH bootstrap settings, and
   OpenCode/Omni/Tailscale installation. It must never contain project names,
-  repositories, ports, or raw secrets.
+  repositories, ports, or raw secrets. Its `bootstrap.providers_file` points to
+  `~/.config/omni/providers.json`.
+- `providers.json` is the single configuration file for the cloud model
+  services: Kimi Code (`KIMI_API_KEY`), MiMo (`XIAOMI_MIMO_API_KEY`), and
+  OpenCode Zen (`OPENCODE_ZEN_API_KEY`), their base URLs, models, and explicit
+  context/input/output limits. `omni-vm-bootstrap.sh` uploads it and generates
+  the VM's global `~/.config/opencode/opencode.json` from it (no provider
+  definitions are hardcoded in the branch).
+- `secrets/<slug>.env` holds the operator-side secret values (API keys, GitHub
+  PAT, etc.). `omni-sync-env.py push` streams them to the VM's
+  `secrets.env_file` and project `.omni-local/env` (mode 600) and uploads the
+  SSH key pairs configured in `secrets.ssh_keys` to `.omni-local/ssh/`.
 - `projects/<slug>.json` describes one product: stack, repositories, tiers,
-  ports, and local runtime scripts. It contains no secrets. Project container
-  provisioning will consume these files in the next slice.
-- Token secret files are referenced by path or environment-variable name and
-  stay in their own operator-owned `0600` files; they are not copied into these
-  JSON files.
-- Project secrets (model keys, `.omni-local/ssh`, deploy credentials) belong in
-  `.omni-local/` on the VM at the project root, not under `~/.config/omni/`.
+  ports, local runtime scripts, and the `secrets` contract. It contains no
+  secret values.
+- Project `.omni-local/` on the VM remains the runtime secret location for the
+  project container; it is populated from the operator config files above.
 - Generator behavior:
   - `omni-config.py init-vm` prompts interactively for VM fields with generic
     defaults; it validates the generated config and refuses overwrite without
@@ -216,7 +230,7 @@ Project files live outside the VM config under
 | `repos` | Yes | Map of repository role to `{ssh_url, local_path, purpose, branch?}`. Roles are arbitrary; the example uses the four core roles and extra roles (`deploy`, `www`) are allowed. `local_path` is relative to the project workspace. Optional `branch` selects the branch at clone time. |
 | `tiers` | No | Per-project model tier IDs (`t1`, `t2`, `t3`). Defaults match the Omni model policy. |
 | `container` | No | Optional project container settings: `enabled` (default `true`), `name` (default `omni-<project>`), `image` (default `debian:trixie-slim`), `memory` (default `4g`), `cpus` (default `2`). |
-| `secrets` | No | Secret-file contract: `env_file` (remote source path, e.g. `~/.config/omni/secrets/<slug>.env`), `required_env`, `optional_env`, optional local `source_file` for `omni-sync-env.py` when `--source file` is used. No secret values are stored in the project JSON. |
+| `secrets` | No | Secret-file contract: `env_file` (remote path, e.g. `~/.config/omni/secrets/<slug>.env`), `source_file` (local operator secret file), `required_env`, `optional_env`, and `ssh_keys` (operator-side private-key paths; `.pub` siblings are uploaded too). No secret values are stored in the project JSON. |
 | `ports` | No | Reserved port range and prototype/API ports. |
 | `local_env` | No | Local runtime definition: `runtime`, `cwd`, `services` (name/kind/engine/container/host/port), and `scripts` (`up`, `down`, `migrate`). |
 
@@ -243,12 +257,13 @@ omni-open
 
 `omni-sync-env.py push` reads the required/optional key names from the
 project config's `secrets` block, takes values from the operator process
-environment (default) or `--source file --source-file PATH`, writes the
-remote `secrets.env_file` and the project `.omni-local/env`, both mode 600,
-over SSH stdin, and never prints values. `omni-project.py apply` also syncs
-`secrets.env_file` into `.omni-local/env` and recreates the project container
-when the env content changes (so OpenCode inside the container receives the
-keys).
+environment or the local `secrets.source_file` (default `auto` chooses the
+file if present), writes the remote `secrets.env_file` and project
+`.omni-local/env`, both mode 600, over SSH stdin, and uploads `secrets.ssh_keys`
+pairs into `.omni-local/ssh/`; it never prints values. `omni-project.py apply`
+also syncs `secrets.env_file` into `.omni-local/env` and recreates the project
+container when the env content changes (so OpenCode inside the container
+receives the keys).
 
 `apply`:
 

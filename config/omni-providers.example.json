@@ -1,0 +1,107 @@
+{
+  "defaults": {
+    "default_agent": "omni-orchestrator",
+    "model": "opencode/deepseek-v4.1-flash",
+    "small_model": "opencode/deepseek-v4.1-flash"
+  },
+  "providers": {
+    "kimi-code": {
+      "name": "Kimi Code",
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.kimi.ai/coding/v1",
+        "apiKey": "{env:KIMI_API_KEY}"
+      },
+      "models": {
+        "k3.1-pro": {
+          "modelID": "k3.1-pro",
+          "name": "Kimi K3.1 Pro",
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image",
+              "video"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    "mimo": {
+      "name": "MiMo",
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "settings": {
+        "baseURL": "https://token-plan-ams.xiaomimimo.com/v1",
+        "apiKey": "{env:XIAOMI_MIMO_API_KEY}"
+      },
+      "models": {
+        "mimo-v2.6-pro": {
+          "modelID": "mimo-v2.6-pro",
+          "name": "mimo-v2.6-pro",
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "mimo-v2.6-flash": {
+          "modelID": "mimo-v2.6-flash",
+          "name": "mimo-v2.6-flash",
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 131072
+          },
+          "capabilities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    },
+    "opencode": {
+      "name": "OpenCode Zen",
+      "settings": {
+        "baseURL": "https://opencode.ai/zen/v1",
+        "apiKey": "{env:OPENCODE_ZEN_API_KEY}"
+      },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "modelID": "deepseek-v4.1-flash",
+          "name": "DeepSeek V4.1 Flash",
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 393216
+          }
+        }
+      }
+    }
+  }
+}

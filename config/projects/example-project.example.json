@@ -79,6 +79,10 @@
     ],
     "optional_env": [
       "XIAOMI_MIMO_API_KEY"
+    ],
+    "source_file": "~/.config/omni/secrets/example-product.env",
+    "ssh_keys": [
+      "~/.ssh/id_ed25519"
     ]
   }
 }

@@ -252,6 +252,12 @@ def validate_config(cfg: dict[str, Any]) -> list[str]:
         _bool(tailscale.get("enabled"), "bootstrap.tailscale.enabled", False)
         if tailscale.get("install_url") and not re.match(r"^https?://", str(tailscale["install_url"])):
             raise ConfigError("bootstrap.tailscale.install_url must be an http(s) URL")
+        providers_file = boot.get("providers_file")
+        if providers_file:
+            if not isinstance(providers_file, str):
+                raise ConfigError("bootstrap.providers_file must be a string")
+            if not expand_path(providers_file).is_file():
+                raise ConfigError(f"bootstrap.providers_file not found: {expand_path(providers_file)}")
 
     for check in (check_proxmox, check_vm, check_ssh, check_bootstrap):
         add(check)
@@ -496,6 +502,8 @@ def print_plan(cfg: dict[str, Any], info: dict[str, Any]) -> None:
     if boot.get("enabled", True):
         target = boot.get("omni", {}).get("target_dir", "")
         print(f"  bootstrap: install OpenCode + Omni into {target}")
+        if boot.get("providers_file"):
+            print(f"  providers: {boot['providers_file']}")
         tailscale = boot.get("tailscale", {}) or {}
         if tailscale.get("enabled"):
             print("  tailscale: install package (owner login required before tailscale up --ssh)")
@@ -602,6 +610,24 @@ def bootstrap_vm(cfg: dict[str, Any], host: str, repo_root: Path | None = None) 
     tailscale_install_url = str(
         tailscale_cfg.get("install_url") or "https://tailscale.com/install.sh"
     )
+    providers_remote = ""
+    providers_file = boot.get("providers_file")
+    if providers_file:
+        src = expand_path(str(providers_file))
+        if not src.is_file():
+            raise ConfigError(f"bootstrap.providers_file not found: {src}")
+        remote_home = "/root" if user == "root" else f"/home/{user}"
+        providers_remote = f"{remote_home}/.config/omni/providers.json"
+        q_parent = shlex.quote(f"{remote_home}/.config/omni")
+        q_file = shlex.quote(providers_remote)
+        print(f"[i] uploading provider config to {providers_remote}")
+        ssh_run(
+            cfg, host,
+            f"mkdir -p {q_parent} && cat > {q_file}",
+            input_bytes=src.read_bytes(),
+            timeout=120,
+        )
+        ssh_run(cfg, host, f"chmod 600 {q_file}")
 
     script_path = HERE / "omni-vm-bootstrap.sh"
     if not script_path.is_file():
@@ -639,6 +665,8 @@ def bootstrap_vm(cfg: dict[str, Any], host: str, repo_root: Path | None = None) 
         "--tailscale", install_tailscale,
         "--tailscale-install-url", tailscale_install_url,
     ]
+    if providers_remote:
+        args += ["--providers-file", providers_remote]
     if source == "git":
         args += ["--omni-repo-url", str(omni["repo_url"])]
         args += ["--omni-ref", str(omni.get("ref", "develop"))]

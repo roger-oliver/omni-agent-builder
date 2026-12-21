@@ -31,12 +31,12 @@ class OmniSyncEnvTest(unittest.TestCase):
             "GITHUB_TOKEN": "g",
         }, clear=True):
             values = omni_sync_env.collect_values(project, "process", None)
-        self.assertEqual(set(values), {"KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN"})
+        self.assertEqual(set(values), {"KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "OPENCODE_API_KEY", "GITHUB_TOKEN"})
         with tempfile.TemporaryDirectory() as td:
             source = Path(td) / "env"
             source.write_text("KIMI_API_KEY=k\nOPENCODE_ZEN_API_KEY=z\nGITHUB_TOKEN=g\nXIAOMI_MIMO_API_KEY=m\n")
             values = omni_sync_env.collect_values(project, "file", str(source))
-            self.assertEqual(len(values), 4)
+            self.assertEqual(len(values), 5)
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(omni_sync_env.SyncError):
                 omni_sync_env.collect_values(project, "process", None)

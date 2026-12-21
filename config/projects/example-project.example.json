@@ -78,7 +78,8 @@
       "GITHUB_TOKEN"
     ],
     "optional_env": [
-      "XIAOMI_MIMO_API_KEY"
+      "XIAOMI_MIMO_API_KEY",
+      "OPENCODE_API_KEY"
     ],
     "source_file": "~/.config/omni/secrets/example-product.env",
     "ssh_keys": [

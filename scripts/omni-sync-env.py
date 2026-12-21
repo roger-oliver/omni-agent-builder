@@ -76,7 +76,14 @@ def collect_values(project: dict[str, Any], source: str, source_file: str | None
     missing = [k for k in required if not values.get(k)]
     if missing:
         raise SyncError("missing required environment values: " + ", ".join(missing))
-    return {k: values[k] for k in required + optional if values.get(k)}
+    selected = {k: values[k] for k in required + optional if values.get(k)}
+    # OpenCode 2.x built-in OpenCode Zen uses OPENCODE_API_KEY; Omni's
+    # historical env name is OPENCODE_ZEN_API_KEY. Keep both in the env file.
+    if selected.get("OPENCODE_ZEN_API_KEY") and not selected.get("OPENCODE_API_KEY"):
+        selected["OPENCODE_API_KEY"] = selected["OPENCODE_ZEN_API_KEY"]
+    if selected.get("OPENCODE_API_KEY") and not selected.get("OPENCODE_ZEN_API_KEY"):
+        selected["OPENCODE_ZEN_API_KEY"] = selected["OPENCODE_API_KEY"]
+    return selected
 
 
 def env_content(values: dict[str, str]) -> bytes:

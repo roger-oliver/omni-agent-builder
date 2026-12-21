@@ -205,7 +205,10 @@ Provider/model configuration lives in `~/.config/omni/providers.json` (Kimi,
 MiMo, Zen providers, models, and 1M context limits), referenced by
 `bootstrap.providers_file` in `omni-vm.json`; the bootstrap uploads it and
 generates the VM's OpenCode config from it. The actual operator directory is
-never committed.
+never committed. `omni-sync-env.py` writes both `OPENCODE_ZEN_API_KEY` and the
+OpenCode 2.x `OPENCODE_API_KEY` alias so the built-in Zen provider
+authenticates the paid models; plain `opencode` on the VM loads the nearest
+project env through its wrapper.
 
 The VM bootstrap installs a permissive OpenCode V2 profile
 (`config/opencode-sandbox-permissions.json`): the ordered `permissions` array

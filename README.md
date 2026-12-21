@@ -109,7 +109,8 @@ outside the Omni repository and outside project repositories.
   `~/.config/omni/providers.json`.
 - `providers.json` is the single configuration file for the cloud model
   services: Kimi Code (`KIMI_API_KEY`), MiMo (`XIAOMI_MIMO_API_KEY`), and
-  OpenCode Zen (`OPENCODE_ZEN_API_KEY`), their base URLs, models, and explicit
+  OpenCode Zen (`OPENCODE_ZEN_API_KEY`; OpenCode 2.x also uses
+  `OPENCODE_API_KEY`), their base URLs, models, and explicit
   context/input/output limits. `omni-vm-bootstrap.sh` uploads it and generates
   the VM's global `~/.config/opencode/opencode.json` from it (no provider
   definitions are hardcoded in the branch).
@@ -332,10 +333,12 @@ OpenCode 2.x uses the ordered `permissions` array (`action`, `resource`,
 
 OpenCode Zen exposes `opencode/deepseek-v4.1-flash-free` without credentials;
 the paid `opencode/deepseek-v4.1-flash` (1,048,576 context) is only available
-when `OPENCODE_ZEN_API_KEY` is loaded. Plain `opencode` on the VM host does not
-load `.omni-local/env`, and a previously started shared background service may
-also have been started without those keys, so OpenCode falls back to/selects the
-free model and shows a smaller context window.
+when `OPENCODE_API_KEY` (OpenCode 2.x) / `OPENCODE_ZEN_API_KEY` is loaded.
+Plain `opencode` on the VM host does not load `.omni-local/env`, and a
+previously started shared background service may also have been started
+without those keys, so OpenCode falls back to/selects the free model and shows
+a smaller context window. The VM wrapper links `opencode` to an env-loading
+launcher and `omni-sync-env.py` writes both Zen variable names.
 
 The VM bootstrap installs `/usr/local/bin/opencode` as a wrapper that finds the
 nearest project `.omni-local/env`, loads it into the OpenCode process, and uses
@@ -680,6 +683,7 @@ OPENCODE_ZEN_API_KEY
 - `GITHUB_TOKEN` is used for GitHub API operations only; SSH keys handle Git clone/fetch/push.
 - `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider (Xiaomi MiMo API).
 - `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (OpenCode Zen).
+- `OPENCODE_API_KEY` is the OpenCode 2.x built-in Zen auth variable; `omni-sync-env.py` writes it as an alias of `OPENCODE_ZEN_API_KEY`.
 - Do not commit real secret values.
 
 ### Model Allocation (3 tiers)

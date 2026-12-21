@@ -115,11 +115,18 @@ install_opencode() {
   fi
   rm -f "$tmp"
   local bin="$TARGET_HOME/.opencode/bin/opencode"
-  if [ -x "$bin" ]; then
+  local real="$TARGET_HOME/.opencode/bin/opencode.real"
+  if [ -x "$bin" ] && ! grep -q "opencode-wrapper" "$bin" 2>/dev/null && [ ! -x "$real" ]; then
+    mv "$bin" "$real"
+  fi
+  if [ -x "$real" ]; then
+    if [ -f "$OMNI_DIR/scripts/opencode-wrapper.sh" ]; then
+      install -m 755 -o "$TARGET_USER" -g "$TARGET_USER" "$OMNI_DIR/scripts/opencode-wrapper.sh" "$bin"
+    fi
     ln -sf "$bin" /usr/local/bin/opencode
-    echo "[bootstrap] OpenCode installed: $(runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" "$bin" --version 2>/dev/null || echo present)"
+    echo "[bootstrap] OpenCode installed: $(runuser -u "$TARGET_USER" -- env HOME="$TARGET_HOME" "$real" --version 2>/dev/null || echo present)"
   else
-    echo "[bootstrap] OpenCode installer finished but $bin is missing" >&2
+    echo "[bootstrap] OpenCode installer finished but $real is missing" >&2
     exit 1
   fi
 }
@@ -230,10 +237,12 @@ PY
     chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.bashrc"
   fi
   # Make plain `opencode` load the project env and use an environment-aware
-  # private server (instead of a keyless shared service).
-  if [ -f "$GLOBAL_OPENCODE/opencode-wrapper.sh" ]; then
-    ln -sf "$GLOBAL_OPENCODE/opencode-wrapper.sh" /usr/local/bin/opencode
-    echo "[bootstrap] linked /usr/local/bin/opencode -> $GLOBAL_OPENCODE/opencode-wrapper.sh"
+  # private server. The OpenCode installer puts ~/.opencode/bin ahead of
+  # /usr/local/bin in PATH, so the wrapper must replace that entry point too.
+  if [ -f "$GLOBAL_OPENCODE/opencode-wrapper.sh" ] && [ -x "$TARGET_HOME/.opencode/bin/opencode.real" ]; then
+    install -m 755 -o "$TARGET_USER" -g "$TARGET_USER" "$GLOBAL_OPENCODE/opencode-wrapper.sh" "$TARGET_HOME/.opencode/bin/opencode"
+    ln -sf "$TARGET_HOME/.opencode/bin/opencode" /usr/local/bin/opencode
+    echo "[bootstrap] installed opencode wrapper at $TARGET_HOME/.opencode/bin/opencode (PATH-first)"
   fi
 else
   echo "[bootstrap] Omni directory not found: $OMNI_DIR" >&2

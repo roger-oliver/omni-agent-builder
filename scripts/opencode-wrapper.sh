@@ -6,7 +6,7 @@
 # `opencode` works with the project's provider API keys and 1M-context models.
 set -euo pipefail
 
-real_bin="$HOME/.opencode/bin/opencode"
+real_bin="$HOME/.opencode/bin/opencode.real"
 if [ ! -x "$real_bin" ]; then
   echo "opencode-wrapper: real opencode binary not found at $real_bin" >&2
   exit 1

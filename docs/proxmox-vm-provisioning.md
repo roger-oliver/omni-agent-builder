@@ -173,8 +173,8 @@ python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>
 It creates the workspace, clones/verifies repos, writes `.omni/*` and a
 permissive project `opencode.json`, syncs `secrets.env_file` into
 `.omni-local/env`, and starts the project Docker container. On the VM, launch
-OpenCode with the project environment loaded. The VM bootstrap links
-`/usr/local/bin/opencode` to an environment-aware wrapper, so plain `opencode`
+OpenCode with the project environment loaded. The VM bootstrap installs the environment-aware OpenCode wrapper at
+`~/.opencode/bin/opencode` (PATH-first) and `/usr/local/bin/opencode`, so plain `opencode`
 loads the nearest project `.omni-local/env` and runs a standalone server (as
 does `omni-open`). This makes the paid 1M-context model available rather than
 the ~200K free fallback:

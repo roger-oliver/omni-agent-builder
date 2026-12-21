@@ -340,8 +340,9 @@ without those keys, so OpenCode falls back to/selects the free model and shows
 a smaller context window. The VM wrapper links `opencode` to an env-loading
 launcher and `omni-sync-env.py` writes both Zen variable names.
 
-The VM bootstrap installs `/usr/local/bin/opencode` as a wrapper that finds the
-nearest project `.omni-local/env`, loads it into the OpenCode process, and uses
+The VM bootstrap installs the OpenCode wrapper at `~/.opencode/bin/opencode`
+(PATH-first) and `/usr/local/bin/opencode`; it finds the nearest project
+`.omni-local/env`, loads it into the OpenCode process, and uses
 an environment-aware standalone server. Either command now works on the VM
 host:
 

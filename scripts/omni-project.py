@@ -214,9 +214,29 @@ def ssh_key(secrets_dir: Path) -> Path | None:
     return None
 
 
+def github_https_url(url: str) -> str | None:
+    if url.startswith("git@github.com:"):
+        return "https://github.com/" + url[len("git@github.com:"):]
+    if url.startswith("ssh://git@github.com/"):
+        return "https://github.com/" + url[len("ssh://git@github.com/"):]
+    return None
+
+
+def ssh_key_usable(path: Path) -> bool:
+    try:
+        proc = subprocess.run(
+            ["ssh-keygen", "-y", "-P", "", "-f", str(path)],
+            capture_output=True, text=True, check=False, timeout=10,
+        )
+        return proc.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def clone_repo(repo: dict[str, Any], dest: Path, secrets_dir: Path, env: dict[str, str]) -> None:
     url = str(repo["ssh_url"])
     branch = repo.get("branch")
+    https_url = github_https_url(url)
     if dest.exists():
         if not (dest / ".git").is_dir():
             raise ProjectError(f"{dest} exists but is not a git repository")
@@ -225,7 +245,7 @@ def clone_repo(repo: dict[str, Any], dest: Path, secrets_dir: Path, env: dict[st
             capture_output=True, text=True, check=False,
         )
         remote = proc.stdout.strip()
-        if remote != url:
+        if remote not in {url, https_url}:
             raise ProjectError(f"{dest} origin mismatch: {remote} != {url}")
         if isinstance(branch, str) and branch:
             current = subprocess.run(
@@ -256,19 +276,20 @@ def clone_repo(repo: dict[str, Any], dest: Path, secrets_dir: Path, env: dict[st
                     raise ProjectError(f"git checkout failed for {dest}: {checkout.stderr.strip()[:500]}")
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    clone_env = os.environ.copy()
-    if url.startswith("git@") or url.startswith("ssh://"):
+
+    def run_clone(clone_url: str, token: str | None = None) -> subprocess.CompletedProcess:
+        clone_env = os.environ.copy()
         key = ssh_key(secrets_dir)
-        if key:
-            known = Path.home() / ".ssh" / "known_hosts"
-            clone_env["GIT_SSH_COMMAND"] = (
-                f"ssh -i {shlex.quote(str(key))} -o IdentitiesOnly=yes "
-                f"-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile={shlex.quote(str(known))}"
-            )
-    elif url.startswith("https://"):
-        token = env.get("GITHUB_TOKEN")
-        if token:
-            with tempfile.TemporaryDirectory(prefix="omni-askpass-") as td:
+        if clone_url.startswith("git@") or clone_url.startswith("ssh://"):
+            if key:
+                known = Path.home() / ".ssh" / "known_hosts"
+                clone_env["GIT_SSH_COMMAND"] = (
+                    f"ssh -i {shlex.quote(str(key))} -o IdentitiesOnly=yes "
+                    "-o BatchMode=yes -o StrictHostKeyChecking=accept-new "
+                    f"-o UserKnownHostsFile={shlex.quote(str(known))}"
+                )
+        with tempfile.TemporaryDirectory(prefix="omni-clone-") as td:
+            if token:
                 ask = Path(td) / "askpass.sh"
                 ask.write_text(
                     "#!/bin/sh\n"
@@ -282,29 +303,44 @@ def clone_repo(repo: dict[str, Any], dest: Path, secrets_dir: Path, env: dict[st
                 clone_env["GIT_ASKPASS"] = str(ask)
                 clone_env["GIT_TERMINAL_PROMPT"] = "0"
                 clone_env["GITHUB_TOKEN"] = token
-                cmd = ["git", "clone"]
-                if isinstance(branch, str) and branch:
-                    cmd += ["--branch", branch]
-                cmd += [url, str(dest)]
-                proc = subprocess.run(
-                    cmd, env=clone_env, capture_output=True, text=True, check=False,
-                )
-                if proc.returncode != 0:
-                    raise ProjectError(f"git clone failed for {dest}: {proc.stderr.strip()[:500]}")
-                return
-    cmd = ["git", "clone"]
-    if isinstance(branch, str) and branch:
-        cmd += ["--branch", branch]
-    cmd += [url, str(dest)]
-    proc = subprocess.run(
-        cmd, env=clone_env, capture_output=True, text=True, check=False,
+            cmd = ["git", "clone"]
+            if isinstance(branch, str) and branch:
+                cmd += ["--branch", branch]
+            cmd += [clone_url, str(dest)]
+            return subprocess.run(
+                cmd, env=clone_env, capture_output=True, text=True, check=False,
+            )
+
+    token = env.get("GITHUB_TOKEN")
+    key = ssh_key(secrets_dir)
+    key_ok = bool(key and ssh_key_usable(key))
+    if https_url and token and not key_ok:
+        proc = run_clone(https_url, token)
+        if proc.returncode == 0:
+            subprocess.run(
+                ["git", "-C", str(dest), "remote", "set-url", "origin", url],
+                capture_output=True, text=True, check=False,
+            )
+            return
+        raise ProjectError(f"git clone failed for {dest}: {proc.stderr.strip()[:500]}")
+
+    proc = run_clone(url)
+    if proc.returncode == 0:
+        return
+    if https_url and token:
+        proc2 = run_clone(https_url, token)
+        if proc2.returncode == 0:
+            subprocess.run(
+                ["git", "-C", str(dest), "remote", "set-url", "origin", url],
+                capture_output=True, text=True, check=False,
+            )
+            return
+        proc = proc2
+    raise ProjectError(
+        f"git clone failed for {dest}: {proc.stderr.strip()[:500]}\n"
+        "Hint: place an existing SSH key pair in .omni-local/ssh/ or use a"
+        " reachable SSH agent; HTTPS requires GITHUB_TOKEN in .omni-local/env."
     )
-    if proc.returncode != 0:
-        raise ProjectError(
-            f"git clone failed for {dest}: {proc.stderr.strip()[:500]}\n"
-            "Hint: place an existing SSH key pair in .omni-local/ssh/ or use a"
-            " reachable SSH agent; HTTPS requires GITHUB_TOKEN in .omni-local/env."
-        )
 
 
 def strip_agent_permissions(directory: Path) -> None:

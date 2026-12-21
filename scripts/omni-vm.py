@@ -514,6 +514,22 @@ def print_plan(cfg: dict[str, Any], info: dict[str, Any]) -> None:
     print("  writes:   none (plan only)")
 
 
+def reset_known_host(cfg: dict[str, Any], host: str) -> None:
+    """Remove a stale explicit host-key entry for a freshly created VM."""
+    ssh_cfg = cfg.get("ssh", {})
+    known_raw = ssh_cfg.get("known_hosts_path", "~/.ssh/known_hosts.omni")
+    known = expand_path(str(known_raw))
+    if not known.is_file():
+        return
+    try:
+        subprocess.run(
+            ["ssh-keygen", "-R", host, "-f", str(known)],
+            capture_output=True, text=True, check=False, timeout=30,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[i] could not remove stale known-host entry for {host}: {exc}")
+
+
 def ssh_command(cfg: dict[str, Any], host: str) -> list[str]:
     vm_user = str(cfg["vm"]["cloud_init"]["user"])
     ssh_cfg = cfg.get("ssh", {})
@@ -784,6 +800,7 @@ def apply_vm(client: ProxmoxClient, cfg: dict[str, Any], host: str,
     if skip_bootstrap:
         print("[i] bootstrap skipped (--no-bootstrap)")
         return
+    reset_known_host(cfg, host)
     print(f"[i] waiting for SSH on {host}")
     wait_for_ssh(cfg, host, timeout=600)
     bootstrap_vm(cfg, host, repo_root=repo_root)
@@ -891,7 +908,7 @@ def cmd_apply(cfg: dict[str, Any], yes: bool, skip_bootstrap: bool,
     return 0
 
 
-def cmd_bootstrap(cfg: dict[str, Any]) -> int:
+def cmd_bootstrap(cfg: dict[str, Any], reset_host_key: bool = False) -> int:
     errors = validate_config(cfg)
     if errors:
         print("[x] configuration validation failed:", file=sys.stderr)
@@ -900,6 +917,8 @@ def cmd_bootstrap(cfg: dict[str, Any]) -> int:
         return 1
     host = str(cfg["vm"]["network"]["ipv4"])
     try:
+        if reset_host_key:
+            reset_known_host(cfg, host)
         print(f"[i] waiting for SSH on {host}")
         wait_for_ssh(cfg, host, timeout=600)
         bootstrap_vm(cfg, host)
@@ -915,6 +934,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--config", required=True, help="path to omni-vm JSON config")
     ap.add_argument("--yes", action="store_true", help="confirm apply without prompting")
     ap.add_argument("--no-bootstrap", action="store_true", help="skip post-boot OpenCode/Omni bootstrap")
+    ap.add_argument("--reset-host-key", action="store_true", help="with bootstrap: remove stale known-host entry for the VM IP")
     return ap
 
 
@@ -930,7 +950,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "plan":
         return cmd_plan(cfg)
     if args.command == "bootstrap":
-        return cmd_bootstrap(cfg)
+        return cmd_bootstrap(cfg, reset_host_key=args.reset_host_key)
     return cmd_apply(cfg, yes=args.yes, skip_bootstrap=args.no_bootstrap)
 
 

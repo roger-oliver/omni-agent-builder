@@ -69,5 +69,16 @@
       "down": "bash scripts/dev-down.sh",
       "migrate": "bash scripts/db-migrate.sh"
     }
+  },
+  "secrets": {
+    "env_file": "~/.config/omni/secrets/example-product.env",
+    "required_env": [
+      "KIMI_API_KEY",
+      "OPENCODE_ZEN_API_KEY",
+      "GITHUB_TOKEN"
+    ],
+    "optional_env": [
+      "XIAOMI_MIMO_API_KEY"
+    ]
   }
 }

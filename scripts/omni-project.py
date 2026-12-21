@@ -20,6 +20,7 @@ an existing SSH agent are used for Git; HTTPS repos may use GITHUB_TOKEN from
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -110,6 +111,21 @@ def validate_project(cfg: dict[str, Any]) -> list[str]:
     container = cfg.get("container")
     if container is not None and not isinstance(container, dict):
         errors.append("container must be an object")
+    secrets = cfg.get("secrets")
+    if secrets is not None:
+        if not isinstance(secrets, dict):
+            errors.append("secrets must be an object")
+        else:
+            if secrets.get("env_file") is not None and not isinstance(secrets.get("env_file"), str):
+                errors.append("secrets.env_file must be a string")
+            if secrets.get("source_file") is not None and not isinstance(secrets.get("source_file"), str):
+                errors.append("secrets.source_file must be a string")
+            for key in ("required_env", "optional_env"):
+                value = secrets.get(key)
+                if value is not None and (
+                    not isinstance(value, list) or not all(isinstance(x, str) and x for x in value)
+                ):
+                    errors.append(f"secrets.{key} must be a list of strings")
     return errors
 
 
@@ -140,6 +156,52 @@ def parse_env_file(path: Path) -> dict[str, str]:
         key, value = line.split("=", 1)
         env[key.strip()] = value.strip().strip('"').strip("'")
     return env
+
+
+def sync_env_file(workspace: Path, cfg: dict[str, Any], source_override: str | None = None) -> None:
+    """Copy secrets.env_file onto <workspace>/.omni-local/env (mode 600)."""
+    secrets = cfg.get("secrets") or {}
+    required = secrets.get("required_env") or [
+        "KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN",
+    ]
+    optional = secrets.get("optional_env") or ["XIAOMI_MIMO_API_KEY"]
+    dest = workspace / ".omni-local" / "env"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(dest.parent, 0o700)
+    source_raw = source_override or secrets.get("env_file")
+    if source_raw:
+        source = Path(str(source_raw)).expanduser()
+        if not source.is_file():
+            raise ProjectError(
+                f"secrets.env_file not found: {source}; run omni-sync-env.py push "
+                "--project-config ... --vm-config ..."
+            )
+        data = parse_env_file(source)
+        missing = [k for k in required if not data.get(k)]
+        if missing:
+            raise ProjectError(
+                "secrets.env_file missing required keys: " + ", ".join(missing)
+            )
+        if source.resolve() != dest.resolve():
+            dest.write_bytes(source.read_bytes())
+        os.chmod(dest, 0o600)
+        present = [k for k in required + optional if data.get(k)]
+        print("[ok] secrets synced to .omni-local/env: " + ", ".join(present))
+        return
+    if dest.is_file() and dest.stat().st_size > 0:
+        data = parse_env_file(dest)
+        missing = [k for k in required if not data.get(k)]
+        if missing:
+            raise ProjectError(
+                ".omni-local/env is missing required keys: " + ", ".join(missing)
+            )
+        print("[i] secrets env already present; no secrets.env_file configured")
+        return
+    if secrets:
+        raise ProjectError("secrets block is present but secrets.env_file is not configured")
+    dest.touch(exist_ok=True)
+    os.chmod(dest, 0o600)
+    print("[i] no secrets block configured; .omni-local/env left empty")
 
 
 def ssh_key(secrets_dir: Path) -> Path | None:
@@ -374,18 +436,27 @@ def ensure_container(workspace: Path, cfg: dict[str, Any], env_file: Path) -> No
         return
     if not shutil_which("docker"):
         raise ProjectError("docker CLI not found in PATH")
+    env_hash = hashlib.sha256(env_file.read_bytes()).hexdigest() if env_file.is_file() else ""
     exists = subprocess.run(
         ["docker", "inspect", c["name"]], capture_output=True, text=True, check=False
     ).returncode == 0
     if exists:
-        state = subprocess.run(
-            ["docker", "inspect", "-f", "{{.State.Running}}", c["name"]],
+        old_hash = subprocess.run(
+            ["docker", "inspect", "-f", '{{index .Config.Labels "omni.env_sha256"}}', c["name"]],
             capture_output=True, text=True, check=False,
         ).stdout.strip()
-        if state != "true":
-            subprocess.run(["docker", "start", c["name"]], check=True)
-        print(f"[ok] project container present: {c['name']}")
-        return
+        if old_hash != env_hash:
+            print(f"[i] project env changed; recreating container {c['name']}")
+            subprocess.run(["docker", "rm", "-f", c["name"]], check=True)
+        else:
+            state = subprocess.run(
+                ["docker", "inspect", "-f", "{{.State.Running}}", c["name"]],
+                capture_output=True, text=True, check=False,
+            ).stdout.strip()
+            if state != "true":
+                subprocess.run(["docker", "start", c["name"]], check=True)
+            print(f"[ok] project container present: {c['name']}")
+            return
     home = Path.home()
     uid = os.getuid()
     gid = os.getgid()
@@ -408,6 +479,8 @@ def ensure_container(workspace: Path, cfg: dict[str, Any], env_file: Path) -> No
         "--cpus", c["cpus"],
         "--pids-limit", "512",
         "--init",
+        "--label", f"omni.project={cfg['project']}",
+        "--label", f"omni.env_sha256={env_hash}",
     ]
     oc_bin = home / ".opencode/bin/opencode"
     if oc_bin.is_file():
@@ -495,13 +568,12 @@ def cmd_apply(cfg: dict[str, Any], config_path: Path, yes: bool,
     try:
         write_project_files(workspace, cfg, config_path)
         secrets_dir = workspace / ".omni-local"
+        sync_env_file(workspace, cfg)
         env = parse_env_file(secrets_dir / "env")
         for role, repo in cfg["repos"].items():
             dest = workspace / repo["local_path"]
             print(f"[i] repository {role}: {dest}")
             clone_repo(repo, dest, secrets_dir, env)
-        (workspace / ".omni-local/env").touch(exist_ok=True)
-        os.chmod(workspace / ".omni-local/env", 0o600)
         if not no_container:
             ensure_container(workspace, cfg, workspace / ".omni-local/env")
         else:
@@ -514,6 +586,22 @@ def cmd_apply(cfg: dict[str, Any], config_path: Path, yes: bool,
     return 0
 
 
+def cmd_sync_env(cfg: dict[str, Any], source: str | None) -> int:
+    errors = validate_project(cfg)
+    if errors:
+        print("[x] project config validation failed:", file=sys.stderr)
+        for err in errors:
+            print(f"    - {err}", file=sys.stderr)
+        return 1
+    workspace = workspace_path(cfg)
+    try:
+        sync_env_file(workspace, cfg, source_override=source)
+    except ProjectError as exc:
+        print(f"[x] {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Provision a project workspace/container on the Omni VM.")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -523,6 +611,9 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "apply":
             p.add_argument("--yes", action="store_true")
             p.add_argument("--no-container", action="store_true")
+    p_env = sub.add_parser("sync-env", help="copy secrets.env_file to .omni-local/env")
+    p_env.add_argument("--config", required=True)
+    p_env.add_argument("--env-file", help="override secrets.env_file source path")
     return ap
 
 
@@ -538,6 +629,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_validate(cfg)
     if args.command == "plan":
         return cmd_plan(cfg, path)
+    if args.command == "sync-env":
+        return cmd_sync_env(cfg, args.env_file)
     return cmd_apply(cfg, path, yes=args.yes, no_container=args.no_container)
 
 

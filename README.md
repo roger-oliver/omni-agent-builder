@@ -38,6 +38,7 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `config/projects/example-project.example.json` | Generic example project config | Yes |
 | `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
 | `scripts/omni-project.py` | Project workspace/container runner on the VM | Yes |
+| `scripts/omni-sync-env.py` | Operator-side secret env push into the project `.omni-local/env` | Yes |
 | `config/opencode-sandbox-permissions.json` | Permissive VM/project OpenCode permission profile | Yes |
 | `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
 | `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
@@ -214,6 +215,7 @@ Project files live outside the VM config under
 | `repos` | Yes | Map of repository role to `{ssh_url, local_path, purpose, branch?}`. Roles are arbitrary; the example uses the four core roles and extra roles (`deploy`, `www`) are allowed. `local_path` is relative to the project workspace. Optional `branch` selects the branch at clone time. |
 | `tiers` | No | Per-project model tier IDs (`t1`, `t2`, `t3`). Defaults match the Omni model policy. |
 | `container` | No | Optional project container settings: `enabled` (default `true`), `name` (default `omni-<project>`), `image` (default `debian:trixie-slim`), `memory` (default `4g`), `cpus` (default `2`). |
+| `secrets` | No | Secret-file contract: `env_file` (remote source path, e.g. `~/.config/omni/secrets/<slug>.env`), `required_env`, `optional_env`, optional local `source_file` for `omni-sync-env.py` when `--source file` is used. No secret values are stored in the project JSON. |
 | `ports` | No | Reserved port range and prototype/API ports. |
 | `local_env` | No | Local runtime definition: `runtime`, `cwd`, `services` (name/kind/engine/container/host/port), and `scripts` (`up`, `down`, `migrate`). |
 
@@ -225,10 +227,25 @@ Run on the VM as the project user (`debian`) after placing the project config
 on the VM (`~/.config/omni/projects/<slug>.json`):
 
 ```bash
+# Operator machine: push project secret values from local env/source file to VM
+python3 scripts/omni-sync-env.py push \
+  --project-config ~/.config/omni/projects/<slug>.json \
+  --vm-config ~/.config/omni/omni-vm.json
+
+# On the VM:
 python3 scripts/omni-project.py validate --config ~/.config/omni/projects/<slug>.json
 python3 scripts/omni-project.py plan     --config ~/.config/omni/projects/<slug>.json
 python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>.json --yes
 ```
+
+`omni-sync-env.py push` reads the required/optional key names from the
+project config's `secrets` block, takes values from the operator process
+environment (default) or `--source file --source-file PATH`, writes the
+remote `secrets.env_file` and the project `.omni-local/env`, both mode 600,
+over SSH stdin, and never prints values. `omni-project.py apply` also syncs
+`secrets.env_file` into `.omni-local/env` and recreates the project container
+when the env content changes (so OpenCode inside the container receives the
+keys).
 
 `apply`:
 

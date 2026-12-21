@@ -158,7 +158,21 @@ python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>
 ```
 
 It creates the workspace, clones/verifies repos, writes `.omni/*` and a
-permissive project `opencode.json`, and starts the project Docker container.
+permissive project `opencode.json`, syncs `secrets.env_file` into
+`.omni-local/env`, and starts the project Docker container. Use the
+operator-side push script to populate secrets from your local environment/file:
+
+```bash
+python3 scripts/omni-sync-env.py push \
+  --project-config ~/.config/omni/projects/<slug>.json \
+  --vm-config ~/.config/omni/omni-vm.json
+```
+
+The project config `secrets` block names `env_file` (remote source path),
+`required_env`, `optional_env`, and optional local `source_file`. Values are
+streamed over SSH stdin and never printed; both the remote source file and
+`.omni-local/env` are mode `600`. The project container is recreated when the
+env content changes.
 
 The VM bootstrap installs a permissive OpenCode V2 profile
 (`config/opencode-sandbox-permissions.json`): the ordered `permissions` array

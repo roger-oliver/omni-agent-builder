@@ -94,6 +94,30 @@ class OmniProjectTest(unittest.TestCase):
             self.assertTrue(text.startswith("---\ndescription: Demo\n"))
             self.assertIn("model: opencode/deepseek-v4.1-flash\n---\n", text)
 
+    def test_sync_env_copies_configured_secrets_file(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = project_cfg(tmp)
+            workspace = Path(cfg["workspace"])
+            source = tmp / "source.env"
+            source.write_text("KIMI_API_KEY=dummy-kimi\nOPENCODE_ZEN_API_KEY=dummy-zen\nGITHUB_TOKEN=dummy-gh\n")
+            os.chmod(source, 0o600)
+            cfg["secrets"] = {
+                "env_file": str(source),
+                "required_env": ["KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN"],
+                "optional_env": ["XIAOMI_MIMO_API_KEY"],
+            }
+            workspace.mkdir(parents=True)
+            omni_project.sync_env_file(workspace, cfg)
+            dest = workspace / ".omni-local" / "env"
+            self.assertTrue(dest.is_file())
+            self.assertEqual(stat.S_IMODE(dest.stat().st_mode), 0o600)
+            self.assertIn("KIMI_API_KEY=dummy-kimi", dest.read_text())
+
+            source.write_text("KIMI_API_KEY=only-one\n")
+            with self.assertRaises(omni_project.ProjectError):
+                omni_project.sync_env_file(workspace, cfg)
+
     def test_permission_template_has_human_gates(self):
         template = json.loads((ROOT / "config" / "opencode-sandbox-permissions.json").read_text())
         rules = {(r["action"], r["resource"]): r["effect"] for r in template["permissions"]}

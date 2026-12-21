@@ -66,22 +66,44 @@ class OmniProjectTest(unittest.TestCase):
             self.assertTrue((workspace / "opencode.json").is_file())
             oc = json.loads((workspace / "opencode.json").read_text())
             self.assertEqual(oc["default_agent"], "omni-orchestrator")
-            self.assertEqual(oc["permission"]["bash"]["*"], "allow")
-            self.assertEqual(oc["permission"]["bash"]["gh pr merge*"], "ask")
-            self.assertEqual(oc["permission"]["bash"]["sudo*"], "deny")
+            self.assertNotIn("permission", oc)
+            rules = {(r["action"], r["resource"]): r["effect"] for r in oc["permissions"]}
+            self.assertEqual(rules[("shell", "*")], "allow")
+            self.assertEqual(rules[("shell", "gh pr merge*")], "ask")
+            self.assertEqual(rules[("shell", "sudo*")], "deny")
+            self.assertIn("compaction", oc)
+            self.assertIn("warming", oc)
             reg = json.loads((workspace / ".omni" / "orchestrator.config.json").read_text())
             self.assertIn("sample", reg["projects"])
             self.assertIn("backend", reg["projects"]["sample"]["repos"])
 
+    def test_strip_agent_permissions_keeps_valid_frontmatter(self):
+        with tempfile.TemporaryDirectory() as td:
+            directory = Path(td)
+            agent = directory / "demo.md"
+            agent.write_text(
+                "---\ndescription: Demo\nmodel: opencode/deepseek-v4.1-flash\n"
+                "permission:\n  edit: ask\n  bash:\n    \"*\": ask\n"
+                "---\n\nBody text\n"
+            )
+            omni_project.strip_agent_permissions(directory)
+            text = agent.read_text()
+            self.assertNotIn("permission:", text)
+            self.assertIn("description: Demo", text)
+            self.assertIn("\n---\n\nBody text", text)
+            self.assertTrue(text.startswith("---\ndescription: Demo\n"))
+            self.assertIn("model: opencode/deepseek-v4.1-flash\n---\n", text)
+
     def test_permission_template_has_human_gates(self):
         template = json.loads((ROOT / "config" / "opencode-sandbox-permissions.json").read_text())
-        bash = template["bash"]
-        self.assertEqual(bash["*"], "allow")
-        self.assertEqual(bash["git merge*main*"], "ask")
-        self.assertEqual(bash["gh pr merge*"], "ask")
-        self.assertEqual(bash["kubectl apply*"], "ask")
-        self.assertEqual(bash["rm -rf*"], "deny")
-        self.assertEqual(template["external_directory"]["*"], "allow")
+        rules = {(r["action"], r["resource"]): r["effect"] for r in template["permissions"]}
+        self.assertEqual(rules[("shell", "*")], "allow")
+        self.assertEqual(rules[("shell", "git merge*main*")], "ask")
+        self.assertEqual(rules[("shell", "gh pr merge*")], "ask")
+        self.assertEqual(rules[("shell", "kubectl apply*")], "ask")
+        self.assertEqual(rules[("shell", "rm -rf*")], "deny")
+        self.assertEqual(template["compaction"]["buffer"], "1%")
+        self.assertTrue(template["warming"])
 
 
 if __name__ == "__main__":

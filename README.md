@@ -252,12 +252,13 @@ the script stops with the missing-access hint; place an existing SSH key in
 #### VM/project sandbox permissions
 
 `omni-vm-bootstrap.sh` writes a global `~/.config/opencode/opencode.json` with
-the permissive profile from `config/opencode-sandbox-permissions.json`;
+the permissive V2 profile from `config/opencode-sandbox-permissions.json`;
 `omni-project.py` writes the same profile into each project `opencode.json`.
-This is intended for the disposable VM/project sandbox:
+OpenCode 2.x uses the ordered `permissions` array (`action`, `resource`,
+`effect`); the old V1 `permission` object is removed.
 
-- `bash.*` defaults to `allow`, so normal shell/build/test commands run
-  without prompting;
+- Broad rules allow all actions/resources (`*`) and shell commands, so normal
+  shell/build/test commands run without prompting;
 - `ask` is retained for merges/pushes/deploys touching `main`, `prod`, or
   `release` branches, `gh pr merge`, `gh release`, `gh workflow run *deploy*`,
   `kubectl` mutations, `helm` release actions, `argocd`, `tofu/terraform apply`
@@ -266,7 +267,21 @@ This is intended for the disposable VM/project sandbox:
 - the deny list remains: `rm -rf*`, force-push/delete, repo create/delete/edit,
   `git remote add/remove`, `git init`, `sudo`, `chown`, `dd`, `mkfs*`,
   shutdown/reboot;
-- `external_directory` is allowed inside the dedicated sandbox.
+- `external_directory` is allowed inside the dedicated sandbox;
+- **agent permission blocks are stripped** from the VM's agent files during
+  bootstrap/project setup. OpenCode appends agent rules last, so leaving the
+  repo's V1 per-agent `"*": "ask"` block in place would override the sandbox
+  profile and cause shell prompts;
+- context/cache defaults baked into the generated configs:
+  - model limits: `1,048,576` context/input for `kimi-code/k3.1-pro`,
+    `mimo-v2.6-pro`, `mimo-v2.6-flash`, and
+    `opencode/deepseek-v4.1-flash` (`131,072` output for Kimi/MiMo,
+    `393,216` output for DeepSeek);
+  - `compaction`: `auto: true`, `background: true`, `keep.tokens: 15000`,
+    `buffer: "1%"` (compacts near the model limit);
+  - `warming`: enabled with `interval: "auto"` and `duration: "30 minutes"`
+    to keep recently active sessions' prompt cache warm. Warming sends
+    periodic transient model requests and can incur provider costs.
 
 Permissions are guardrails, not a security boundary. Keep GitHub branch
 protection for `main`, production deploy credentials outside the VM, and human

@@ -154,20 +154,67 @@ if [ -d "$OMNI_DIR" ]; then
     done
   fi
   # Give the VM/project sandbox broad shell freedom while keeping main/prod
-  # merge/deploy commands and the deny list gated.
+  # merge/deploy commands and the deny list gated. Agents are also stripped of
+  # their per-agent V1 permission blocks, which OpenCode appends after global
+  # and project rules (otherwise the old "*: ask" agent rule wins).
   if [ -f "$OMNI_DIR/opencode.json" ] && [ -f "$OMNI_DIR/config/opencode-sandbox-permissions.json" ]; then
-    python3 - "$OMNI_DIR/opencode.json" "$OMNI_DIR/config/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json" <<'PY'
-import json, sys
+    python3 - "$OMNI_DIR/opencode.json" "$OMNI_DIR/config/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json" "$GLOBAL_OPENCODE/agents" "$OMNI_DIR/.opencode/agent" <<'PY'
+import json, re, sys
 from pathlib import Path
 base = json.loads(Path(sys.argv[1]).read_text())
-perm = json.loads(Path(sys.argv[2]).read_text())
-base["permission"] = perm
+sandbox = json.loads(Path(sys.argv[2]).read_text())
+base.pop("permission", None)
+base.update(sandbox)
+providers = base.get("provider") or base.get("providers") or {}
+if isinstance(providers, dict):
+    for pname, prov in providers.items():
+        if not isinstance(prov, dict):
+            continue
+        models = prov.get("models")
+        if isinstance(models, dict):
+            for model in models.values():
+                if not isinstance(model, dict):
+                    continue
+                limit = model.get("limit")
+                if isinstance(limit, dict):
+                    limit.setdefault("input", limit.get("context", 1048576))
+    oc = providers.get("opencode")
+    if isinstance(oc, dict):
+        models = oc.setdefault("models", {})
+        entry = models.setdefault("deepseek-v4.1-flash", {"name": "DeepSeek V4.1 Flash"})
+        entry["limit"] = {"context": 1048576, "input": 1048576, "output": 393216}
 Path(sys.argv[3]).write_text(json.dumps(base, indent=2) + "\n")
-Path(sys.argv[4]).write_text(json.dumps(perm, indent=2) + "\n")
+Path(sys.argv[4]).write_text(json.dumps(sandbox, indent=2) + "\n")
+
+def strip_agent_permissions(directory: Path) -> None:
+    if not directory.is_dir():
+        return
+    for path in directory.glob("*.md"):
+        text = path.read_text()
+        if not text.startswith("---"):
+            continue
+        parts = text.split("---", 2)
+        if len(parts) != 3:
+            continue
+        lines = parts[1].splitlines()
+        out = []
+        i = 0
+        while i < len(lines):
+            if re.match(r"^permission:\s*$", lines[i]):
+                i += 1
+                while i < len(lines) and (lines[i].startswith((" ", "\t")) or not lines[i].strip()):
+                    i += 1
+                continue
+            out.append(lines[i])
+            i += 1
+        path.write_text(parts[0] + "---" + "\n".join(out).rstrip("\n") + "\n---" + parts[2])
+
+strip_agent_permissions(Path(sys.argv[5]))
+strip_agent_permissions(Path(sys.argv[6]))
 PY
     chown "$TARGET_USER:$TARGET_USER" "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json"
     chmod 644 "$GLOBAL_OPENCODE/opencode.json" "$GLOBAL_OPENCODE/opencode-sandbox-permissions.json"
-    echo "[bootstrap] wrote permissive VM OpenCode config ($GLOBAL_OPENCODE/opencode.json)"
+    echo "[bootstrap] wrote permissive V2 VM OpenCode config and stripped agent permission blocks"
   fi
   if [ -f "$TARGET_HOME/.bashrc" ] && ! grep -q 'HOME/.local/bin' "$TARGET_HOME/.bashrc"; then
     printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$TARGET_HOME/.bashrc"

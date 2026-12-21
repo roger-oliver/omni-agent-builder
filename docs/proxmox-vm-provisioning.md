@@ -160,12 +160,24 @@ python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>
 It creates the workspace, clones/verifies repos, writes `.omni/*` and a
 permissive project `opencode.json`, and starts the project Docker container.
 
-The VM bootstrap installs a permissive OpenCode sandbox profile
-(`config/opencode-sandbox-permissions.json`): shell commands default to
-`allow`; merges/pushes/deploys to `main`, `prod`, or `release` and deploy
-commands remain `ask`; the deny list remains. `external_directory` is allowed
-inside the dedicated VM sandbox. Branch protection/main deployment credentials
-remain the real security boundary.
+The VM bootstrap installs a permissive OpenCode V2 profile
+(`config/opencode-sandbox-permissions.json`): the ordered `permissions` array
+allows normal shell/build/test commands; merges/pushes/deploys to `main`,
+`prod`, or `release` and deploy commands remain `ask`; the deny list remains.
+`external_directory` is allowed inside the dedicated VM sandbox. The bootstrap
+also strips per-agent V1 `permission:` blocks because OpenCode appends agent
+rules last (they would otherwise override the sandbox rules with `"*": "ask"`).
+
+The generated config also sets:
+- model `limit.context` / `limit.input` to `1,048,576` at the model maximum;
+- compaction `auto: true`, `background: true`, `keep.tokens: 15000`,
+  `buffer: "1%"` (compacts near the model limit);
+- `warming` with `interval: "auto"` and `duration: "30 minutes"` to keep the
+  prompt cache warm (periodic transient model requests may incur provider
+  costs).
+
+Branch protection/main deployment credentials remain the real security
+boundary.
 
 ## Security and safety
 

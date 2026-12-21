@@ -35,72 +35,36 @@ REPO_ROOT = HERE.parent
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 
 DEFAULT_PERMISSIONS = {
-    "bash": {
-        "*": "allow",
-        "git merge*main*": "ask",
-        "git merge*prod*": "ask",
-        "git merge*release*": "ask",
-        "git push*main*": "ask",
-        "git push*prod*": "ask",
-        "git push*release*": "ask",
-        "gh pr merge*": "ask",
-        "gh release*": "ask",
-        "gh workflow run*deploy*": "ask",
-        "gh workflow run*release*": "ask",
-        "kubectl apply*": "ask",
-        "kubectl create*": "ask",
-        "kubectl delete*": "ask",
-        "kubectl patch*": "ask",
-        "kubectl replace*": "ask",
-        "kubectl rollout*": "ask",
-        "kubectl set*": "ask",
-        "kubectl edit*": "ask",
-        "kubectl scale*": "ask",
-        "kubectl cordon*": "ask",
-        "kubectl drain*": "ask",
-        "helm install*": "ask",
-        "helm upgrade*": "ask",
-        "helm uninstall*": "ask",
-        "helm rollback*": "ask",
-        "argocd*": "ask",
-        "tofu apply*": "ask",
-        "tofu destroy*": "ask",
-        "terraform apply*": "ask",
-        "terraform destroy*": "ask",
-        "ansible-playbook*": "ask",
-        "make deploy*": "ask",
-        "make release*": "ask",
-        "make apps*": "ask",
-        "make prod*": "ask",
-        "make down*": "ask",
-        "make destroy*": "ask",
-        "docker push*": "ask",
-        "docker compose*prod*": "ask",
-        "docker build*prod*": "ask",
-        "rm -rf*": "deny",
-        "rm -fr*": "deny",
-        "git push --force*": "deny",
-        "git push -f*": "deny",
-        "git push * --force*": "deny",
-        "git push * -f*": "deny",
-        "git push --delete*": "deny",
-        "git push origin :*": "deny",
-        "git remote add*": "deny",
-        "git remote remove*": "deny",
-        "git init*": "deny",
-        "gh repo create*": "deny",
-        "gh repo delete*": "deny",
-        "gh repo edit*": "deny",
-        "sudo*": "deny",
-        "chown*": "deny",
-        "dd *": "deny",
-        "mkfs*": "deny",
-        "shutdown*": "deny",
-        "reboot*": "deny",
+    "permissions": [
+        {"action": "*", "resource": "*", "effect": "allow"},
+        {"action": "shell", "resource": "git merge*main*", "effect": "ask"},
+        {"action": "shell", "resource": "git merge*prod*", "effect": "ask"},
+        {"action": "shell", "resource": "git merge*release*", "effect": "ask"},
+        {"action": "shell", "resource": "git push*main*", "effect": "ask"},
+        {"action": "shell", "resource": "git push*prod*", "effect": "ask"},
+        {"action": "shell", "resource": "git push*release*", "effect": "ask"},
+        {"action": "shell", "resource": "gh pr merge*", "effect": "ask"},
+        {"action": "shell", "resource": "gh release*", "effect": "ask"},
+        {"action": "shell", "resource": "kubectl apply*", "effect": "ask"},
+        {"action": "shell", "resource": "kubectl delete*", "effect": "ask"},
+        {"action": "shell", "resource": "argocd*", "effect": "ask"},
+        {"action": "shell", "resource": "rm -rf*", "effect": "deny"},
+        {"action": "shell", "resource": "git push --force*", "effect": "deny"},
+        {"action": "shell", "resource": "gh repo create*", "effect": "deny"},
+        {"action": "shell", "resource": "sudo*", "effect": "deny"},
+    ],
+    "compaction": {
+        "auto": True,
+        "background": True,
+        "keep": {"tokens": 15000},
+        "buffer": "1%",
     },
-    "external_directory": {"*": "allow"},
+    "warming": {
+        "prompt": "Do not perform any work. Reply with exactly: OK",
+        "interval": "auto",
+        "duration": "30 minutes",
+    },
 }
-
 
 class ProjectError(Exception):
     """Expected user-facing error."""
@@ -281,6 +245,31 @@ def clone_repo(repo: dict[str, Any], dest: Path, secrets_dir: Path, env: dict[st
         )
 
 
+def strip_agent_permissions(directory: Path) -> None:
+    """Remove per-agent V1 permission blocks so sandbox global/project rules win."""
+    if not directory.is_dir():
+        return
+    for path in directory.glob("*.md"):
+        text = path.read_text()
+        if not text.startswith("---"):
+            continue
+        parts = text.split("---", 2)
+        if len(parts) != 3:
+            continue
+        lines = parts[1].splitlines()
+        out: list[str] = []
+        i = 0
+        while i < len(lines):
+            if re.match(r"^permission:\s*$", lines[i]):
+                i += 1
+                while i < len(lines) and (lines[i].startswith((" ", "\t")) or not lines[i].strip()):
+                    i += 1
+                continue
+            out.append(lines[i])
+            i += 1
+        path.write_text(parts[0] + "---" + "\n".join(out).rstrip("\n") + "\n---" + parts[2])
+
+
 def write_project_files(workspace: Path, cfg: dict[str, Any], project_cfg_path: Path) -> None:
     slug = cfg["project"]
     omni_dir = workspace / ".omni"
@@ -357,8 +346,11 @@ def write_project_files(workspace: Path, cfg: dict[str, Any], project_cfg_path: 
         oc["model"] = tiers["t2"]
     if tiers.get("t3"):
         oc["small_model"] = tiers["t3"]
-    oc["permission"] = permissions_template()
+    oc.pop("permission", None)
+    oc.update(permissions_template())
     oc_path.write_text(json.dumps(oc, indent=2) + "\n")
+    strip_agent_permissions(Path.home() / ".config/opencode/agents")
+    strip_agent_permissions(workspace / ".opencode/agent")
 
 
 def container_settings(cfg: dict[str, Any]) -> dict[str, Any]:

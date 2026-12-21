@@ -40,7 +40,8 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
 | `scripts/omni-project.py` | Project workspace/container runner on the VM | Yes |
 | `scripts/omni-sync-env.py` | Operator-side secret env push into the project `.omni-local/env` | Yes |
-| `scripts/omni-open.sh` | Project launcher that loads `.omni-local/env` and runs `opencode --standalone` | Yes |
+| `scripts/omni-open.sh` | Explicit project launcher that loads `.omni-local/env` and runs `opencode --standalone` | Yes |
+| `scripts/opencode-wrapper.sh` | Installed as `/usr/local/bin/opencode` on the VM; loads nearest `.omni-local/env` and uses an env-aware standalone server | Yes |
 | `config/opencode-sandbox-permissions.json` | Permissive VM/project OpenCode permission profile | Yes |
 | `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
 | `~/.config/omni/providers.json` | Your cloud provider config (Kimi, MiMo, Zen models, limits, defaults) | No |
@@ -327,18 +328,22 @@ load `.omni-local/env`, and a previously started shared background service may
 also have been started without those keys, so OpenCode falls back to/selects the
 free model and shows a smaller context window.
 
-Use the launcher instead of plain `opencode` on the VM host:
+The VM bootstrap installs `/usr/local/bin/opencode` as a wrapper that finds the
+nearest project `.omni-local/env`, loads it into the OpenCode process, and uses
+an environment-aware standalone server. Either command now works on the VM
+host:
 
 ```bash
 cd /home/debian/workspace/locateflow
+opencode            # wrapper loads .omni-local/env
+# or
 omni-open
 ```
 
-`omni-open` loads the project `.omni-local/env`, runs `opencode --standalone`
-(private server inheriting the project environment), and keeps the paid 1M
-model available. Existing sessions retain their previously selected model:
-start a new session or use `/models` and choose `opencode/deepseek-v4.1-flash`
-(not the `-free` variant).
+Existing sessions retain their previously selected model: close/reopen the TUI
+or use `/models` and choose `opencode/deepseek-v4.1-flash` (not the `-free`
+variant). A previously started shared background service may still be keyless;
+the wrapper uses a private standalone server so it is unaffected.
 
 Permissions are guardrails, not a security boundary. Keep GitHub branch
 protection for `main`, production deploy credentials outside the VM, and human

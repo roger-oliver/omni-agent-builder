@@ -229,6 +229,12 @@ PY
     printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$TARGET_HOME/.bashrc"
     chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.bashrc"
   fi
+  # Make plain `opencode` load the project env and use an environment-aware
+  # private server (instead of a keyless shared service).
+  if [ -f "$GLOBAL_OPENCODE/opencode-wrapper.sh" ]; then
+    ln -sf "$GLOBAL_OPENCODE/opencode-wrapper.sh" /usr/local/bin/opencode
+    echo "[bootstrap] linked /usr/local/bin/opencode -> $GLOBAL_OPENCODE/opencode-wrapper.sh"
+  fi
 else
   echo "[bootstrap] Omni directory not found: $OMNI_DIR" >&2
   exit 1

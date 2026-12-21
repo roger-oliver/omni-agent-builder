@@ -138,6 +138,11 @@ def default_project_config(slug: str) -> dict[str, Any]:
             "t2": "opencode/deepseek-v4.1-flash",
             "t3": "opencode/deepseek-v4.1-flash",
         },
+        "secrets": {
+            "env_file": f"~/.config/omni/secrets/{slug}.env",
+            "required_env": ["KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN"],
+            "optional_env": ["XIAOMI_MIMO_API_KEY"],
+        },
         "ports": {"range": "18100-18199", "prototype_http": 18100, "api": 18101},
         "local_env": {
             "runtime": "docker",

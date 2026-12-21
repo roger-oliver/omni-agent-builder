@@ -62,7 +62,8 @@ fi
 APTC="apt-get -o DPkg::Lock::Timeout=600"
 $APTC update
 $APTC install -y --no-install-recommends \
-  ca-certificates curl git jq unzip tmux make python3 sudo qemu-guest-agent
+  ca-certificates curl git jq unzip tmux make python3 sudo qemu-guest-agent \
+  kitty-terminfo ncurses-term
 if [ -n "${EXTRA_PACKAGES// /}" ]; then
   # shellcheck disable=SC2086
   $APTC install -y --no-install-recommends $EXTRA_PACKAGES

@@ -314,6 +314,9 @@ OpenCode 2.x uses the ordered `permissions` array (`action`, `resource`,
   `git remote add/remove`, `git init`, `sudo`, `chown`, `dd`, `mkfs*`,
   shutdown/reboot;
 - `external_directory` is allowed inside the dedicated sandbox;
+- **tmux terminal support:** bootstrap installs `kitty-terminfo` and
+  `ncurses-term` so `tmux` works when connected from a Kitty terminal
+  (`xterm-kitty`);
 - **agent permission blocks are stripped** from the VM's agent files during
   bootstrap/project setup. OpenCode appends agent rules last, so leaving the
   repo's V1 per-agent `"*": "ask"` block in place would override the sandbox

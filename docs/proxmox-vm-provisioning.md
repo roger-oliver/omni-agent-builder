@@ -159,8 +159,18 @@ python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>
 
 It creates the workspace, clones/verifies repos, writes `.omni/*` and a
 permissive project `opencode.json`, syncs `secrets.env_file` into
-`.omni-local/env`, and starts the project Docker container. Use the
-operator-side push script to populate secrets from your local environment/file:
+`.omni-local/env`, and starts the project Docker container. On the VM, launch
+OpenCode with the project environment loaded using `omni-open` (it runs
+`opencode --standalone` so the paid 1M-context model is available rather than
+the ~200K free fallback):
+
+```bash
+cd /home/debian/workspace/locateflow
+omni-open
+```
+
+Use the operator-side push script to populate secrets from your local
+environment/file:
 
 ```bash
 python3 scripts/omni-sync-env.py push \

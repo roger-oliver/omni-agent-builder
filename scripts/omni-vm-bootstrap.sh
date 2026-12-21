@@ -147,7 +147,7 @@ if [ -d "$OMNI_DIR" ]; then
   chown -R "$TARGET_USER:$TARGET_USER" "$GLOBAL_OPENCODE"
   # Make the installed Omni tools available in non-interactive SSH sessions too.
   if [ -d "$TARGET_HOME/.local/bin" ]; then
-    for tool in omni-vm omni-config omni-project setup-omni setup-omni.fish omni-refresh-permissions; do
+    for tool in omni-vm omni-config omni-project omni-sync-env omni-open setup-omni setup-omni.fish omni-refresh-permissions; do
       if [ -e "$TARGET_HOME/.local/bin/$tool" ]; then
         ln -sf "$TARGET_HOME/.local/bin/$tool" "/usr/local/bin/$tool"
       fi

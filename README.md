@@ -39,6 +39,7 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
 | `scripts/omni-project.py` | Project workspace/container runner on the VM | Yes |
 | `scripts/omni-sync-env.py` | Operator-side secret env push into the project `.omni-local/env` | Yes |
+| `scripts/omni-open.sh` | Project launcher that loads `.omni-local/env` and runs `opencode --standalone` | Yes |
 | `config/opencode-sandbox-permissions.json` | Permissive VM/project OpenCode permission profile | Yes |
 | `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
 | `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
@@ -236,6 +237,8 @@ python3 scripts/omni-sync-env.py push \
 python3 scripts/omni-project.py validate --config ~/.config/omni/projects/<slug>.json
 python3 scripts/omni-project.py plan     --config ~/.config/omni/projects/<slug>.json
 python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>.json --yes
+# On the VM, start OpenCode with the project environment loaded:
+omni-open
 ```
 
 `omni-sync-env.py push` reads the required/optional key names from the
@@ -299,6 +302,28 @@ OpenCode 2.x uses the ordered `permissions` array (`action`, `resource`,
   - `warming`: enabled with `interval: "auto"` and `duration: "30 minutes"`
     to keep recently active sessions' prompt cache warm. Warming sends
     periodic transient model requests and can incur provider costs.
+
+#### Why the VM showed ~200K context instead of 1M
+
+OpenCode Zen exposes `opencode/deepseek-v4.1-flash-free` without credentials;
+the paid `opencode/deepseek-v4.1-flash` (1,048,576 context) is only available
+when `OPENCODE_ZEN_API_KEY` is loaded. Plain `opencode` on the VM host does not
+load `.omni-local/env`, and a previously started shared background service may
+also have been started without those keys, so OpenCode falls back to/selects the
+free model and shows a smaller context window.
+
+Use the launcher instead of plain `opencode` on the VM host:
+
+```bash
+cd /home/debian/workspace/locateflow
+omni-open
+```
+
+`omni-open` loads the project `.omni-local/env`, runs `opencode --standalone`
+(private server inheriting the project environment), and keeps the paid 1M
+model available. Existing sessions retain their previously selected model:
+start a new session or use `/models` and choose `opencode/deepseek-v4.1-flash`
+(not the `-free` variant).
 
 Permissions are guardrails, not a security boundary. Keep GitHub branch
 protection for `main`, production deploy credentials outside the VM, and human

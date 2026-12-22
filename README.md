@@ -217,8 +217,11 @@ bootstrap script.
 | `extra_packages` | No | Extra apt package names to install. |
 | `opencode.install_url` | No | Official OpenCode installer URL, default `https://opencode.ai/install`. |
 | `opencode.version` | No | Optional OpenCode version passed to the installer. |
-| `tailscale.enabled` | No | Install the Tailscale package during bootstrap (no auth key/login); default `false`. |
+| `tailscale.enabled` | No | Install the Tailscale package during bootstrap; default `false`. With an auth key configured, bootstrap also joins the tailnet automatically. |
 | `tailscale.install_url` | No | Tailscale install script URL, default `https://tailscale.com/install.sh`. |
+| `tailscale.auth_key_env` | No | Name of the environment variable holding a Tailscale auth key (e.g. `TAILSCALE_AUTH_KEY`). Never put the key value in the config. Requires `enabled: true`. |
+| `tailscale.auth_key_file` | No | Path to an operator-owned file containing the Tailscale auth key (mode 600); alternative to `auth_key_env`. Requires `enabled: true`. |
+| `tailscale.ssh` | No | Pass `--ssh` to `tailscale up` (Tailscale SSH per tailnet ACL), default `true`. |
 | `omni.source` | No | `local` (default; uploads the local checkout) or `git` (clones `omni.repo_url`). |
 | `omni.path` | No | Local Omni checkout path for `source: local`. Empty means the current repo root. **Consequence:** `apply` uploads whatever files are at this path to the VM; if it points to a worktree and that worktree changes branch/is removed, the uploaded Omni content changes or the upload fails. Point it to a stable copy before applying. |
 | `omni.repo_url` | When `source: git` | Git URL to clone on the VM. |
@@ -385,18 +388,47 @@ approval for production.
 ### Tailscale remote access
 
 Set `bootstrap.tailscale.enabled` to `true` to install the Tailscale package on
-the VM during bootstrap. The bootstrap deliberately does **not** log in or embed
-an auth key.
+the VM during bootstrap. There are two ways to join the tailnet:
 
-Owner steps after the VM is created:
+**Automatic (auth key).** Set `bootstrap.tailscale.auth_key_env` to the name of
+an environment variable that holds a Tailscale auth key, or point
+`bootstrap.tailscale.auth_key_file` at an operator-owned file (mode 600). The
+key value never appears in `omni-vm.json` or on the remote command line:
+`omni-vm.py` uploads it over SSH to a `600` temp file, the bootstrap script runs
+`tailscale up --auth-key=file:<tmp>` (adding `--ssh` when `tailscale.ssh` is
+true, the default), prints the assigned Tailscale IPv4, and deletes the temp
+file.
+
+```json
+"bootstrap": {
+  "tailscale": {
+    "enabled": true,
+    "auth_key_env": "TAILSCALE_AUTH_KEY",
+    "ssh": true
+  }
+}
+```
+
+```bash
+export TAILSCALE_AUTH_KEY="$(cat ~/.config/omni/secrets/tailscale-auth.key)"  # keep the value out of git
+python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json
+# or, to join an existing VM without re-creating it:
+python3 scripts/omni-vm.py bootstrap --config ~/.config/omni/omni-vm.json
+```
+
+**Owner login (no key).** If neither `auth_key_env` nor `auth_key_file` is set,
+bootstrap only installs the package:
 
 1. Install Tailscale on your workstation and sign in to your tailnet.
 2. SSH to the VM over the LAN (`ssh debian@<vm-ip>`), then run
    `sudo tailscale up --ssh` and complete the browser login prompt.
 3. From the workstation (same tailnet), verify `tailscale status` and connect
    using the VM's MagicDNS name, e.g. `ssh debian@omni-01`.
-4. Optional: `sudo tailscale serve` can expose a local web UI only inside your
-   tailnet. Do not expose Proxmox `:8006` or public ports.
+
+From a phone on mobile data in either mode: install the Tailscale app and sign
+in to the same tailnet, then SSH to the VM's MagicDNS name (Tailscale SSH via
+`--ssh`) or use `sudo tailscale serve` to expose a local web UI **only inside
+your tailnet**. Do not expose Proxmox `:8006` or public ports.
 
 Tailscale is a private WireGuard-based tailnet; no router port forwarding or
 public IP is required.

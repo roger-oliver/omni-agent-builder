@@ -46,6 +46,7 @@ PUBKEY_RE = re.compile(
     r"^(ssh-(ed25519|rsa)|ecdsa-sha2-|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-)"
 )
 IMAGE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]+\.(qcow2|img|raw|vma|tar)$")
+ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 EXCLUDE_PARTS = {
     ".git", ".worktrees", ".omni-local", "__pycache__", ".pytest_cache",
     ".terraform", "node_modules", "target", "dist", ".astro", ".tmp",
@@ -249,9 +250,26 @@ def validate_config(cfg: dict[str, Any]) -> list[str]:
         tailscale = boot.get("tailscale", {})
         if not isinstance(tailscale, dict):
             raise ConfigError("bootstrap.tailscale must be an object")
-        _bool(tailscale.get("enabled"), "bootstrap.tailscale.enabled", False)
+        tailscale_enabled = _bool(tailscale.get("enabled"), "bootstrap.tailscale.enabled", False)
         if tailscale.get("install_url") and not re.match(r"^https?://", str(tailscale["install_url"])):
             raise ConfigError("bootstrap.tailscale.install_url must be an http(s) URL")
+        _bool(tailscale.get("ssh"), "bootstrap.tailscale.ssh", True)
+        ts_env = tailscale.get("auth_key_env")
+        if ts_env:
+            if not isinstance(ts_env, str) or not ENV_NAME_RE.match(ts_env):
+                raise ConfigError("bootstrap.tailscale.auth_key_env must be an env variable name")
+        ts_file = tailscale.get("auth_key_file")
+        if ts_file:
+            if not isinstance(ts_file, str):
+                raise ConfigError("bootstrap.tailscale.auth_key_file must be a string")
+            if not expand_path(ts_file).is_file():
+                raise ConfigError(
+                    f"bootstrap.tailscale.auth_key_file not found: {expand_path(ts_file)}"
+                )
+        if (ts_env or ts_file) and not tailscale_enabled:
+            raise ConfigError(
+                "bootstrap.tailscale.auth_key_env/auth_key_file requires bootstrap.tailscale.enabled=true"
+            )
         providers_file = boot.get("providers_file")
         if providers_file:
             if not isinstance(providers_file, str):
@@ -295,6 +313,39 @@ def resolve_token(cfg: dict[str, Any]) -> str:
         return f"{token_id}={secret}"
     raise ConfigError(
         f"Proxmox API token missing: set {env_name} or proxmox.token_id + proxmox.token_secret_file"
+    )
+
+
+def resolve_tailscale_auth_key(cfg: dict[str, Any]) -> str | None:
+    """Return the Tailscale auth key for bootstrap, or None for owner-login mode.
+
+    The value is read from the environment variable named by
+    ``bootstrap.tailscale.auth_key_env`` or from the operator-owned file
+    ``bootstrap.tailscale.auth_key_file``. It is never stored in the config.
+    """
+    boot = cfg.get("bootstrap", {}) or {}
+    tailscale = boot.get("tailscale", {}) or {}
+    if not tailscale.get("enabled"):
+        return None
+    env_name = str(tailscale.get("auth_key_env") or "")
+    file_value = str(tailscale.get("auth_key_file") or "")
+    if not env_name and not file_value:
+        return None
+    if env_name and os.environ.get(env_name):
+        key = str(os.environ[env_name]).strip()
+        if key:
+            return key
+    if file_value:
+        path = expand_path(file_value)
+        try:
+            key = path.read_text().strip()
+        except FileNotFoundError as exc:
+            raise ConfigError(f"bootstrap.tailscale.auth_key_file not found: {path}") from exc
+        if not key:
+            raise ConfigError(f"bootstrap.tailscale.auth_key_file is empty: {path}")
+        return key
+    raise ConfigError(
+        f"Tailscale auth key missing: set {env_name} or bootstrap.tailscale.auth_key_file"
     )
 
 
@@ -506,7 +557,16 @@ def print_plan(cfg: dict[str, Any], info: dict[str, Any]) -> None:
             print(f"  providers: {boot['providers_file']}")
         tailscale = boot.get("tailscale", {}) or {}
         if tailscale.get("enabled"):
-            print("  tailscale: install package (owner login required before tailscale up --ssh)")
+            if tailscale.get("auth_key_env") or tailscale.get("auth_key_file"):
+                source = (
+                    f"env {tailscale['auth_key_env']}"
+                    if tailscale.get("auth_key_env")
+                    else f"file {tailscale['auth_key_file']}"
+                )
+                ssh_note = " --ssh" if tailscale.get("ssh", True) else ""
+                print(f"  tailscale: install + auto-join tailnet via auth key ({source}, tailscale up{ssh_note})")
+            else:
+                print("  tailscale: install package (owner login required before tailscale up --ssh)")
         else:
             print("  tailscale: not installed by bootstrap")
     else:
@@ -626,6 +686,10 @@ def bootstrap_vm(cfg: dict[str, Any], host: str, repo_root: Path | None = None) 
     tailscale_install_url = str(
         tailscale_cfg.get("install_url") or "https://tailscale.com/install.sh"
     )
+    tailscale_auth_key = resolve_tailscale_auth_key(cfg)
+    tailscale_ssh = (
+        "true" if _bool(tailscale_cfg.get("ssh"), "bootstrap.tailscale.ssh", True) else "false"
+    )
     providers_remote = ""
     providers_file = boot.get("providers_file")
     if providers_file:
@@ -644,6 +708,20 @@ def bootstrap_vm(cfg: dict[str, Any], host: str, repo_root: Path | None = None) 
             timeout=120,
         )
         ssh_run(cfg, host, f"chmod 600 {q_file}")
+
+    ts_key_remote = ""
+    if tailscale_auth_key:
+        remote_home = "/root" if user == "root" else f"/home/{user}"
+        ts_key_remote = f"{remote_home}/.config/omni/tailscale-authkey"
+        q_ts_parent = shlex.quote(f"{remote_home}/.config/omni")
+        q_ts_file = shlex.quote(ts_key_remote)
+        print(f"[i] uploading Tailscale auth key to {ts_key_remote} (mode 600, removed after use)")
+        ssh_run(
+            cfg, host,
+            f"umask 077 && mkdir -p {q_ts_parent} && cat > {q_ts_file} && chmod 600 {q_ts_file}",
+            input_bytes=(tailscale_auth_key + "\n").encode(),
+            timeout=120,
+        )
 
     script_path = HERE / "omni-vm-bootstrap.sh"
     if not script_path.is_file():
@@ -683,12 +761,22 @@ def bootstrap_vm(cfg: dict[str, Any], host: str, repo_root: Path | None = None) 
     ]
     if providers_remote:
         args += ["--providers-file", providers_remote]
+    if ts_key_remote:
+        args += ["--tailscale-auth-key-file", ts_key_remote]
+        args += ["--tailscale-ssh", tailscale_ssh]
     if source == "git":
         args += ["--omni-repo-url", str(omni["repo_url"])]
         args += ["--omni-ref", str(omni.get("ref", "develop"))]
     remote = "sudo -n bash -s -- " + " ".join(shlex.quote(a) for a in args)
     print("[i] running base VM bootstrap (OpenCode + Omni)")
-    proc = ssh_run(cfg, host, remote, input_bytes=script, timeout=3600)
+    try:
+        proc = ssh_run(cfg, host, remote, input_bytes=script, timeout=3600)
+    finally:
+        if ts_key_remote:
+            try:
+                ssh_run(cfg, host, f"rm -f {shlex.quote(ts_key_remote)}", timeout=60)
+            except OmniVmError as exc:
+                print(f"[!] could not remove remote Tailscale auth key file: {exc}")
     out = proc.stdout.decode(errors="replace").strip()
     if out:
         print(out)
@@ -812,6 +900,7 @@ def cmd_validate(cfg: dict[str, Any]) -> int:
         try:
             resolve_endpoint(cfg)
             resolve_token(cfg)
+            resolve_tailscale_auth_key(cfg)
         except ConfigError as exc:
             errors.append(str(exc))
     if errors:
@@ -843,6 +932,7 @@ def cmd_plan(cfg: dict[str, Any], client: ProxmoxClient | None = None) -> int:
         return 1
     try:
         client = client or make_client(cfg)
+        resolve_tailscale_auth_key(cfg)
     except ConfigError as exc:
         print(f"[x] {exc}", file=sys.stderr)
         return 1
@@ -871,6 +961,7 @@ def cmd_apply(cfg: dict[str, Any], yes: bool, skip_bootstrap: bool,
         return 1
     try:
         client = client or make_client(cfg)
+        resolve_tailscale_auth_key(cfg)
     except ConfigError as exc:
         print(f"[x] {exc}", file=sys.stderr)
         return 1
@@ -917,6 +1008,7 @@ def cmd_bootstrap(cfg: dict[str, Any], reset_host_key: bool = False) -> int:
         return 1
     host = str(cfg["vm"]["network"]["ipv4"])
     try:
+        resolve_tailscale_auth_key(cfg)
         if reset_host_key:
             reset_known_host(cfg, host)
         print(f"[i] waiting for SSH on {host}")

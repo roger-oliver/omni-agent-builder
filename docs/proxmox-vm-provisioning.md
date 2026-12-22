@@ -130,8 +130,13 @@ python3 scripts/omni-vm.py bootstrap --config ~/.config/omni/omni-vm.json
 `debian` user with sudo). It installs:
 
 - base packages, `qemu-guest-agent`, and optionally `docker.io`;
-- Tailscale package when `bootstrap.tailscale.enabled` is `true` (package only;
-  no auth key or login);
+- Tailscale package when `bootstrap.tailscale.enabled` is `true`. If
+  `bootstrap.tailscale.auth_key_env` (an env var **name**) or
+  `bootstrap.tailscale.auth_key_file` (operator-owned file) is set, the key is
+  uploaded over SSH to a `600` temp file, `tailscale up --auth-key=file:<tmp>`
+  (with `--ssh` unless `tailscale.ssh: false`) joins the tailnet during
+  bootstrap, and the temp file is deleted; the key value never enters the
+  config or command line. Without a key, the package is installed only;
 - OpenCode via the configured official installer URL (no token needed here);
 - the uploaded Omni checkout into `bootstrap.omni.target_dir`, runs
   `scripts/install.sh`, and copies `.opencode/agent` + `.opencode/skills` into
@@ -139,11 +144,24 @@ python3 scripts/omni-vm.py bootstrap --config ~/.config/omni/omni-vm.json
 
 ### Tailscale owner steps
 
+Either configure an auth key and let bootstrap join the tailnet (preferred for
+repeatable deploys):
+
+1. Create a Tailscale auth key in the admin console (tagged, single-use for one
+   VM). Store it outside the config, e.g. in `~/.config/omni/secrets/`.
+2. Set `bootstrap.tailscale.enabled: true` and either
+   `bootstrap.tailscale.auth_key_env: "TAILSCALE_AUTH_KEY"` (export the value
+   before `apply`/`bootstrap`) or `bootstrap.tailscale.auth_key_file` (path to a
+   `600` file).
+
+Or without a key:
+
 1. Install Tailscale on the workstation and sign in to your tailnet.
 2. From the workstation over LAN: `ssh debian@<vm-ip>`, then
    `sudo tailscale up --ssh` and complete the browser login.
-3. Verify `tailscale status` and connect via MagicDNS, e.g.
-   `ssh debian@omni-01`. No public ports or router forwarding are required.
+
+Then verify `tailscale status` and connect via MagicDNS, e.g.
+`ssh debian@omni-01`. No public ports or router forwarding are required.
 
 **`bootstrap.omni.path` consequence:** in `source: local` mode, `apply` uploads
 whatever files exist at that path. Empty means the current repo root. If it

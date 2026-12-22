@@ -1,4 +1,5 @@
 """Tests for scripts/omni-vm.py (offline; no Proxmox calls)."""
+import contextlib
 import importlib.util
 import io
 import json
@@ -132,6 +133,106 @@ class OmniVmTest(unittest.TestCase):
             cfg["bootstrap"]["tailscale"]["install_url"] = "not-a-url"
             errors = omni_vm.validate_config(cfg)
             self.assertTrue(any("tailscale.install_url" in e for e in errors))
+
+    def test_validate_config_tailscale_auth_key(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = make_cfg(tmp)
+            cfg["bootstrap"]["tailscale"] = {"enabled": True, "auth_key_env": "TS_AUTHKEY"}
+            self.assertEqual(omni_vm.validate_config(cfg), [])
+            cfg["bootstrap"]["tailscale"]["auth_key_env"] = "not a name"
+            self.assertTrue(any("auth_key_env" in e for e in omni_vm.validate_config(cfg)))
+            cfg["bootstrap"]["tailscale"] = {"enabled": True, "ssh": "yes"}
+            self.assertTrue(any("tailscale.ssh" in e for e in omni_vm.validate_config(cfg)))
+            cfg["bootstrap"]["tailscale"] = {
+                "enabled": True,
+                "auth_key_file": str(tmp / "missing.key"),
+            }
+            self.assertTrue(any("auth_key_file" in e for e in omni_vm.validate_config(cfg)))
+            cfg["bootstrap"]["tailscale"] = {"enabled": False, "auth_key_env": "TS_AUTHKEY"}
+            self.assertTrue(
+                any("requires bootstrap.tailscale.enabled" in e for e in omni_vm.validate_config(cfg))
+            )
+
+    def test_resolve_tailscale_auth_key(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = make_cfg(tmp)
+            cfg["bootstrap"]["tailscale"] = {"enabled": True, "auth_key_env": "TEST_TS_AUTH_KEY"}
+            env = {k: v for k, v in os.environ.items() if k != "TEST_TS_AUTH_KEY"}
+            with mock.patch.dict(os.environ, {"TEST_TS_AUTH_KEY": "tskey-env-value"}, clear=False):
+                self.assertEqual(omni_vm.resolve_tailscale_auth_key(cfg), "tskey-env-value")
+            with mock.patch.dict(os.environ, env, clear=True):
+                with self.assertRaises(omni_vm.ConfigError):
+                    omni_vm.resolve_tailscale_auth_key(cfg)
+            keyfile = tmp / "ts.key"
+            keyfile.write_text("tskey-file-value\n")
+            cfg["bootstrap"]["tailscale"] = {"enabled": True, "auth_key_file": str(keyfile)}
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(omni_vm.resolve_tailscale_auth_key(cfg), "tskey-file-value")
+            cfg["bootstrap"]["tailscale"] = {"enabled": False}
+            self.assertIsNone(omni_vm.resolve_tailscale_auth_key(cfg))
+            cfg["bootstrap"]["tailscale"] = {"enabled": True}
+            self.assertIsNone(omni_vm.resolve_tailscale_auth_key(cfg))
+
+    def test_plan_mentions_tailscale_auth_key_env_without_value(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = make_cfg(Path(td))
+            cfg["proxmox"]["node"] = "omni-node"
+            cfg["bootstrap"]["tailscale"] = {
+                "enabled": True,
+                "auth_key_env": "TEST_TS_AUTH_KEY",
+                "ssh": True,
+            }
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, {"TEST_TS_AUTH_KEY": "tskey-auth-secret-value"}, clear=False), \
+                 contextlib.redirect_stdout(buf):
+                rc = omni_vm.cmd_plan(cfg, client=FakeClient())
+            self.assertEqual(rc, 0)
+            out = buf.getvalue()
+            self.assertIn("TEST_TS_AUTH_KEY", out)
+            self.assertNotIn("tskey-auth-secret-value", out)
+
+    def test_bootstrap_tailscale_auth_key_upload_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = make_cfg(tmp)
+            cfg["bootstrap"]["omni"] = {
+                "source": "local",
+                "path": str(tmp),
+                "target_dir": "/home/debian/omni-agent-builder",
+            }
+            cfg["bootstrap"]["tailscale"] = {
+                "enabled": True,
+                "auth_key_env": "TEST_TS_AUTH_KEY",
+                "ssh": True,
+            }
+            calls = []
+
+            class _Proc:
+                stdout = b""
+                stderr = b""
+
+            def fake_ssh_run(cfg_, host_, command, input_bytes=None, timeout=1800):
+                calls.append((command, input_bytes))
+                return _Proc()
+
+            key = "tskey-auth-secret-value"
+            with mock.patch.dict(os.environ, {"TEST_TS_AUTH_KEY": key}, clear=False), \
+                 mock.patch.object(omni_vm, "ssh_run", side_effect=fake_ssh_run):
+                omni_vm.bootstrap_vm(cfg, "192.168.69.147", repo_root=tmp)
+            # the key travels only as stdin to the upload step, never in argv
+            self.assertFalse(any(key in c[0] for c in calls))
+            uploads = [c for c in calls if c[1] and key.encode() in c[1]]
+            self.assertEqual(len(uploads), 1)
+            self.assertIn("chmod 600", uploads[0][0])
+            self.assertIn("tailscale-authkey", uploads[0][0])
+            boot_calls = [c for c in calls if c[0].startswith("sudo -n bash -s --")]
+            self.assertEqual(len(boot_calls), 1)
+            self.assertIn("--tailscale-auth-key-file", boot_calls[0][0])
+            self.assertIn("--tailscale-ssh true", boot_calls[0][0])
+            self.assertTrue(calls[-1][0].startswith("rm -f"))
+            self.assertIn("tailscale-authkey", calls[-1][0])
 
     def test_validate_config_rejects_bad_ip_and_disk(self):
         with tempfile.TemporaryDirectory() as td:

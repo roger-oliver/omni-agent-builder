@@ -410,11 +410,24 @@ file.
 ```
 
 ```bash
+# bash / zsh
 export TAILSCALE_AUTH_KEY="$(cat ~/.config/omni/secrets/tailscale-auth.key)"  # keep the value out of git
-python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json
+omni-vm apply --config ~/.config/omni/omni-vm.json
 # or, to join an existing VM without re-creating it:
-python3 scripts/omni-vm.py bootstrap --config ~/.config/omni/omni-vm.json
+omni-vm bootstrap --config ~/.config/omni/omni-vm.json
 ```
+
+```fish
+# fish
+set -gx TAILSCALE_AUTH_KEY (cat ~/.config/omni/secrets/tailscale-auth.key | string trim)
+omni-vm apply --config ~/.config/omni/omni-vm.json
+# or, to join an existing VM without re-creating it:
+omni-vm bootstrap --config ~/.config/omni/omni-vm.json
+```
+
+Fish users can instead keep the variable in a mode-600 startup file such as
+`~/.config/fish/conf.d/tailscale-env.fish` (`set -gx TAILSCALE_AUTH_KEY tskey-…`);
+fish sources it automatically at every startup, so no `export` is needed.
 
 **Owner login (no key).** If neither `auth_key_env` nor `auth_key_file` is set,
 bootstrap only installs the package:

@@ -151,8 +151,9 @@ repeatable deploys):
    VM). Store it outside the config, e.g. in `~/.config/omni/secrets/`.
 2. Set `bootstrap.tailscale.enabled: true` and either
    `bootstrap.tailscale.auth_key_env: "TAILSCALE_AUTH_KEY"` (export the value
-   before `apply`/`bootstrap`) or `bootstrap.tailscale.auth_key_file` (path to a
-   `600` file).
+   before `apply`/`bootstrap`; fish: `set -gx TAILSCALE_AUTH_KEY …` or a
+   mode-600 `~/.config/fish/conf.d/tailscale-env.fish`) or
+   `bootstrap.tailscale.auth_key_file` (path to a `600` file).
 
 Or without a key:
 

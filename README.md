@@ -1,6 +1,6 @@
 # Omni-Agent-Builder
 
-**An OpenCode-based software factory: 42 specialized AI agents, 21 reusable skills, and enforceable SDLC policies that orchestrate the full product lifecycle — business context, requirements, architecture, data/API design, UI/UX, implementation (Rust/Python/C#/Vue/React), testing, security, observability, releases, and legacy reverse-engineering — across user-registered GitHub repositories, with human-approval gates and decision-log discipline built in.**
+**An OpenCode-based software factory: 42 specialized AI agents, 22 reusable skills, and enforceable SDLC policies that orchestrate the full product lifecycle — business context, requirements, architecture, data/API design, UI/UX, implementation (Rust/Python/C#/Vue/React), testing, security, observability, releases, and legacy reverse-engineering — across user-registered GitHub repositories, with human-approval gates and decision-log discipline built in.**
 
 Omni-Agent-Builder is a meta-project: it configures the agent system only. It must not contain generated product frontend code, backend code, UI assets, legacy source code, or product decision logs. Product work happens in separate private GitHub repositories created by the user and registered with the orchestrator.
 
@@ -17,7 +17,7 @@ Implemented in this repo:
 - Omni policies under `.omni/` (autonomy, stack, dependency, GitHub, decision-log, model-allocation, legacy-analysis)
 - Shared anti-hallucination and operating contract: `.omni/agent-operating-contract.md`
 - 41 OpenCode agent prompt files under `.opencode/agent/`
-- 21 reusable OpenCode skills under `.opencode/skills/`
+- 22 reusable OpenCode skills under `.opencode/skills/`
 - Global setup scripts under `scripts/` (installer + interactive project setup for bash and fish)
 - `docs/vocabulary.md` (shared jargon glossary) and `docs/agent-skill-audit-2026-09-28.md` (revision tracking)
 
@@ -132,7 +132,7 @@ my-project/
     ├── agent/
     │   └── 41 agent prompt files
     └── skills/
-        └── 21 reusable skill folders
+        └── 22 reusable skill folders
 ```
 
 ## Important Files
@@ -252,7 +252,7 @@ GitHub and PR agents:
 
 ## Skills
 
-Reusable skills currently defined (19):
+Reusable skills currently defined (22):
 
 Process and governance:
 
@@ -273,6 +273,7 @@ Craft and quality:
 - `api-design`: REST conventions, error envelope, pagination, idempotency, versioning.
 - `data-modeling`: naming rules, expand/contract migrations, data lifecycle.
 - `test-strategy`: test pyramid, traceability tags, synthetic-only test data.
+- `typescript-quality`: strict TS baseline, boundary parsing, sound state modeling, typed React/Vue components, type-level tests, `ts-reset` caveat (frontend TS only; Node/TS backend excluded).
 - `security-review`: severity taxonomy, findings table, OWASP mapping, secret patterns.
 - `observability-standards`: log schema, OpenTelemetry, SLI/SLO, no-alert-without-runbook.
 - `ui-ux-standards`: WCAG 2.2 AA checklist, W3C design tokens, state matrix.

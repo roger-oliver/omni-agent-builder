@@ -634,7 +634,7 @@ Reusable skills should live under:
 .opencode/skills/<skill-name>/SKILL.md
 ```
 
-Recommended skills (21 as of 2026-11-02):
+Recommended skills (22 as of 2026-12-22):
 
 Process and governance:
 
@@ -662,6 +662,7 @@ Craft and quality:
 19. `pr-validation` — 12-row PR validation checklist (incl. local verification + manual-test approval) and the bounded fix loop.
 20. `local-environment` — project-driven local environment lifecycle and local test/dev database management (`local_env`).
 21. `manual-test-plan` — per-delivery manual test document, iteration loop, and approval-gated merge.
+22. `typescript-quality` — Matt Pocock-inspired TS frontend guidance: strict compiler baseline, boundary parsing, sound state modeling, typed React/Vue components, type-level tests, `ts-reset` caveat (Node/TS backend remains excluded).
 
 ## 15. Commands to Consider
 

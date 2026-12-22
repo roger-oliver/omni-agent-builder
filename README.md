@@ -19,7 +19,388 @@ Implemented in this repo:
 - 41 OpenCode agent prompt files under `.opencode/agent/`
 - 22 reusable OpenCode skills under `.opencode/skills/`
 - Global setup scripts under `scripts/` (installer + interactive project setup for bash and fish)
+- Project-agnostic Proxmox base-VM provisioning (`scripts/omni-vm.py`, JSON config, native Proxmox API + base bootstrap)
 - `docs/vocabulary.md` (shared jargon glossary) and `docs/agent-skill-audit-2026-09-28.md` (revision tracking)
+
+## Base VM provisioning (Proxmox)
+
+The base VM is **project-agnostic**: project names, repositories, ports, and
+credentials do not appear in the VM config or provisioning logic. Projects are
+configured separately and will run as containers/workspaces on the base VM.
+See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
+
+### Files and locations
+
+| Path | Purpose | Committed? |
+|---|---|---|
+| `config/omni-vm.example.json` | Generic, sanitized VM example using documentation IPs/placeholders | Yes |
+| `config/omni-vm.schema.json` | JSON Schema describing the VM config shape | Yes |
+| `config/omni-providers.example.json` | Generic example cloud-provider config (Kimi/MiMo/Zen, limits, defaults) | Yes |
+| `config/projects/example-project.example.json` | Generic example project config | Yes |
+| `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
+| `scripts/omni-deploy.py` | End-to-end deploy: VM + secrets/SSH sync + project workspace/container | Yes |
+| `scripts/omni-project.py` | Project workspace/container runner on the VM | Yes |
+| `scripts/omni-sync-env.py` | Operator-side secret env push into the project `.omni-local/env` | Yes |
+| `scripts/omni-open.sh` | Explicit project launcher that loads `.omni-local/env` and runs `opencode --standalone` | Yes |
+| `scripts/opencode-wrapper.sh` | Installed as `/usr/local/bin/opencode` on the VM; loads nearest `.omni-local/env` and uses an env-aware standalone server | Yes |
+| `config/opencode-sandbox-permissions.json` | Permissive VM/project OpenCode permission profile | Yes |
+| `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
+| `~/.config/omni/providers.json` | Your cloud provider config (Kimi, MiMo, Zen models, limits, defaults) | No |
+| `~/.config/omni/secrets/<slug>.env` | Operator-side secret env file (API keys; never in git) | No |
+| `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
+
+The repository examples use placeholders such as `pve-node-01.example.net`,
+`192.0.2.10`, and `your-org/example-product-*` so anyone can reproduce the
+setup. Your real homelab and project values belong in the operator files under
+`~/.config/omni/`.
+
+### Quick start
+
+```bash
+# Interactive generator (prompts with defaults; writes ~/.config/omni/omni-vm.json mode 600)
+python3 scripts/omni-config.py init-vm
+
+# Optional: create a generic per-project config at ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-config.py init-project example-product
+
+# Validate the VM config and all project configs (no Proxmox calls)
+python3 scripts/omni-config.py validate
+
+# Read-only Proxmox preflight, then owner-triggered apply
+python3 scripts/omni-vm.py plan  --config ~/.config/omni/omni-vm.json
+python3 scripts/omni-vm.py apply --config ~/.config/omni/omni-vm.json
+
+# End-to-end deployment: VM apply + secrets/SSH sync + project workspace/container
+python3 scripts/omni-deploy.py \
+  --vm-config ~/.config/omni/omni-vm.json \
+  --project-config ~/.config/omni/projects/locateflow.json --yes
+```
+
+`init-vm` refuses to overwrite an existing file unless `--force` is passed.
+`apply` changes nothing until the owner runs it and confirms (or passes
+`--yes`). Post-boot bootstrap installs Docker, OpenCode, an Omni checkout, and
+optionally the Tailscale package. `omni-deploy.py` is the recommended
+one-command flow: it runs VM apply, syncs project secrets/SSH keys, uploads the
+project config, and provisions the project workspace/container. `omni-vm.py
+apply` alone does not install project secrets.
+
+Manual alternative: `cp config/omni-vm.example.json ~/.config/omni/omni-vm.json`,
+then `chmod 600` and edit it.
+
+### Operator config (`~/.config/omni/`)
+
+`~/.config/omni/` is the **operator machine** configuration directory. It is
+outside the Omni repository and outside project repositories.
+
+```text
+~/.config/omni/                 # mode 700; operator-owned, never committed
+├── omni-vm.json               # mode 600; project-agnostic Proxmox VM config
+├── providers.json             # mode 600; Kimi / MiMo / Zen providers + limits + defaults
+├── secrets/                   # mode 700
+│   └── <slug>.env             # mode 600; API keys/PATs (source for omni-sync-env)
+└── projects/                  # mode 700
+    └── <slug>.json            # mode 600; one file per product/project
+```
+
+- `omni-vm.json` describes the base VM only: Proxmox node/endpoint/token
+  reference, VM identity/resources/network, SSH bootstrap settings, and
+  OpenCode/Omni/Tailscale installation. It must never contain project names,
+  repositories, ports, or raw secrets. Its `bootstrap.providers_file` points to
+  `~/.config/omni/providers.json`.
+- `providers.json` is the single configuration file for the cloud model
+  services: Kimi Code (`KIMI_API_KEY`), MiMo (`XIAOMI_MIMO_API_KEY`), and
+  OpenCode Zen (`OPENCODE_ZEN_API_KEY`; OpenCode 2.x also uses
+  `OPENCODE_API_KEY`), their base URLs, models, and explicit
+  context/input/output limits. `omni-vm-bootstrap.sh` uploads it and generates
+  the VM's global `~/.config/opencode/opencode.json` from it (no provider
+  definitions are hardcoded in the branch).
+- `secrets/<slug>.env` holds the operator-side secret values (API keys, GitHub
+  PAT, etc.). `omni-sync-env.py push` streams them to the VM's
+  `secrets.env_file` and project `.omni-local/env` (mode 600) and uploads the
+  SSH key pairs configured in `secrets.ssh_keys` to `.omni-local/ssh/`.
+- `projects/<slug>.json` describes one product: stack, repositories, tiers,
+  ports, local runtime scripts, and the `secrets` contract. It contains no
+  secret values.
+- Project `.omni-local/` on the VM remains the runtime secret location for the
+  project container; it is populated from the operator config files above.
+- Generator behavior:
+  - `omni-config.py init-vm` prompts interactively for VM fields with generic
+    defaults; it validates the generated config and refuses overwrite without
+    `--force`.
+  - `omni-config.py init-project <slug>` creates a generic four-repo project
+    template; edit repository URLs/stack/ports afterward.
+  - `omni-config.py validate` validates `omni-vm.json` and all
+    `projects/*.json` files offline (no network/Proxmox calls).
+- Back up these operator files if needed; do not commit them. `install.sh` /
+  `install.fish` install `omni-config` into `~/.local/bin`.
+
+### `omni-vm.json` property reference
+
+#### Top level
+
+| Property | Required | Description |
+|---|---|---|
+| `$schema` | No | Optional path to `omni-vm.schema.json` for editor validation. |
+| `provider` | Yes | Must be `"proxmox"`. |
+| `proxmox` | Yes | Proxmox connection and node settings. |
+| `vm` | Yes | VM image, resources, network, cloud-init, and identity. |
+| `ssh` | No | SSH settings used for post-boot bootstrap. Defaults to the cloud-init user/key. |
+| `bootstrap` | No | Post-boot OpenCode/Omni installation. Defaults to enabled. |
+
+#### `proxmox`
+
+| Property | Required | Description |
+|---|---|---|
+| `endpoint` | One of `endpoint` / `endpoint_env` | Proxmox API base URL, e.g. `https://192.0.2.1:8006/`. The tool appends `/api2/json` internally. |
+| `endpoint_env` | No | Environment variable name that overrides `endpoint` when set (default `PROXMOX_VE_ENDPOINT`). |
+| `api_token_env` | No | Environment variable holding the full token (`user@realm!tokenid=secret`). Default `PROXMOX_VE_API_TOKEN`. |
+| `token_id` | With `token_secret_file` | Token identifier, e.g. `user@pve!tokenid`. Used to assemble a token from a secret file. |
+| `token_secret_file` | With `token_id` | Path to a `0600` operator-owned file containing only the token secret. The secret is read in-process and never printed. |
+| `insecure` | No | Skip TLS verification for the self-signed Proxmox certificate. Default `true`. |
+| `timeout` | No | HTTP timeout in seconds. Default `60`. |
+| `node` | Yes | Exact Proxmox node name that hosts the VM, e.g. `pve-node-01`. |
+
+Token precedence: `api_token_env` value first; otherwise
+`token_id` + `token_secret_file`. Never put raw tokens in the JSON or commit
+them.
+
+#### `vm`
+
+| Property | Required | Description |
+|---|---|---|
+| `name` | Yes | Proxmox VM name. Keep it project-agnostic, e.g. `omni-01`. |
+| `vm_id` | Yes | Cluster-wide unique Proxmox VMID (must not exist). |
+| `image.url` | Yes | HTTP(S) URL of a cloud image (Debian 13 `genericcloud` qcow2 by default). |
+| `image.filename` | Yes | Plain filename stored in the import storage, e.g. `debian-13-genericcloud-amd64.qcow2`. |
+| `image.checksum` | No | Optional expected checksum string. |
+| `image.checksum_algorithm` | No | Checksum algorithm when `image.checksum` is set (default `sha512`). |
+| `storage` | Yes | Proxmox storage for the VM OS disk and cloud-init drive; must allow `images` content. |
+| `import_storage` | Yes | Proxmox storage for the downloaded cloud image; must allow `import` content. |
+| `cores` | Yes | Number of vCPU cores. |
+| `cpu_type` | No | Proxmox CPU model, default `x86-64-v2-AES`. |
+| `memory_mb` | Yes | Dedicated memory in MiB. |
+| `disk_gb` | Yes | OS disk size in GiB; resized after import (shrinking is not supported). |
+| `ostype` | No | Proxmox OS type, default `l26` (Linux 2.6+). |
+| `bridge` | Yes | Proxmox bridge for the single management NIC, e.g. `vmbr0`. |
+| `network.ipv4` | Yes | Bare IPv4 address for cloud-init; no CIDR suffix. |
+| `network.prefix` | Yes | IPv4 prefix length (8–30). |
+| `network.gateway` | Yes | Default IPv4 gateway. |
+| `network.dns` | Yes | Non-empty list of DNS server IPs. |
+| `cloud_init.user` | Yes | Cloud-init/SSH user name; Debian genericcloud default is `debian`. |
+| `cloud_init.ssh_public_key_path` | Yes | Path to an existing **public** key (`.pub`) to inject; never a private key. |
+| `agent` | No | Enable the QEMU guest agent, default `true`. |
+| `onboot` | No | Start the VM when the Proxmox node boots, default `true`. |
+| `tags` | No | List of Proxmox tags for the VM; keep them generic (`omni`, `base`). |
+
+#### `ssh`
+
+Used only after the VM is created to upload the Omni checkout and run the
+bootstrap script.
+
+| Property | Required | Description |
+|---|---|---|
+| `user` | No | SSH/bootstrap user; defaults to `vm.cloud_init.user`. |
+| `port` | No | SSH port, default `22`. |
+| `use_agent` | No | Use the local ssh-agent key (default `true`). If `false`, `private_key_path` is required. |
+| `public_key_path` | No | Public key used to select the agent key (`.pub`); defaults to `vm.cloud_init.ssh_public_key_path`. |
+| `private_key_path` | When `use_agent` is false | Path to the SSH private key. Never commit it or put it in JSON. |
+| `known_hosts_path` | No | Known-hosts file for the new VM; default `~/.ssh/known_hosts.omni`. `accept-new` is used on first connect. |
+
+#### `bootstrap`
+
+| Property | Required | Description |
+|---|---|---|
+| `enabled` | No | Run post-boot installation, default `true`. `--no-bootstrap` overrides this to skip. |
+| `user` | No | Target user; defaults to `vm.cloud_init.user`. |
+| `docker` | No | Install `docker.io` and enable the Docker service, default `true`. |
+| `workspace_root` | When enabled | Generic workspace directory created on the VM, e.g. `/home/debian/workspace`. |
+| `extra_packages` | No | Extra apt package names to install. |
+| `opencode.install_url` | No | Official OpenCode installer URL, default `https://opencode.ai/install`. |
+| `opencode.version` | No | Optional OpenCode version passed to the installer. |
+| `tailscale.enabled` | No | Install the Tailscale package during bootstrap (no auth key/login); default `false`. |
+| `tailscale.install_url` | No | Tailscale install script URL, default `https://tailscale.com/install.sh`. |
+| `omni.source` | No | `local` (default; uploads the local checkout) or `git` (clones `omni.repo_url`). |
+| `omni.path` | No | Local Omni checkout path for `source: local`. Empty means the current repo root. **Consequence:** `apply` uploads whatever files are at this path to the VM; if it points to a worktree and that worktree changes branch/is removed, the uploaded Omni content changes or the upload fails. Point it to a stable copy before applying. |
+| `omni.repo_url` | When `source: git` | Git URL to clone on the VM. |
+| `omni.ref` | No | Git branch/tag for `source: git`, default `develop`. |
+| `omni.target_dir` | Yes | Directory for the Omni checkout on the VM, e.g. `/home/debian/omni-agent-builder`. |
+
+### Project config reference (separate from the VM)
+
+Project files live outside the VM config under
+`~/.config/omni/projects/<slug>.json`; the generic example is
+`config/projects/example-project.example.json`. They contain no secrets.
+
+| Property | Required | Description |
+|---|---|---|
+| `project` | Yes | Project slug (e.g. `example-product`). |
+| `name` | No | Human-readable name. |
+| `description` | No | Short description. |
+| `workspace` | No | Project directory on the VM; default `~/workspace/<project>`. |
+| `stack` | Yes | `backend` (`rust`/`python`/`csharp`), `frontend` (`vue`/`react`), `database` (e.g. `postgres`). |
+| `repos` | Yes | Map of repository role to `{ssh_url, local_path, purpose, branch?}`. Roles are arbitrary; the example uses the four core roles and extra roles (`deploy`, `www`) are allowed. `local_path` is relative to the project workspace. Optional `branch` selects the branch at clone time. |
+| `tiers` | No | Per-project model tier IDs (`t1`, `t2`, `t3`). Defaults match the Omni model policy. |
+| `container` | No | Optional project container settings: `enabled` (default `true`), `name` (default `omni-<project>`), `image` (default `debian:trixie-slim`), `memory` (default `4g`), `cpus` (default `2`). |
+| `secrets` | No | Secret-file contract: `env_file` (remote path, e.g. `~/.config/omni/secrets/<slug>.env`), `source_file` (local operator secret file), `required_env`, `optional_env`, and `ssh_keys` (operator-side private-key paths; `.pub` siblings are uploaded too). No secret values are stored in the project JSON. |
+| `ports` | No | Reserved port range and prototype/API ports. |
+| `local_env` | No | Local runtime definition: `runtime`, `cwd`, `services` (name/kind/engine/container/host/port), and `scripts` (`up`, `down`, `migrate`). |
+
+The VM config never reads this file.
+
+### Project provisioning (`omni-project.py`)
+
+Run on the VM as the project user (`debian`) after placing the project config
+on the VM (`~/.config/omni/projects/<slug>.json`):
+
+```bash
+# Operator machine: push project secret values from local env/source file to VM
+python3 scripts/omni-sync-env.py push \
+  --project-config ~/.config/omni/projects/<slug>.json \
+  --vm-config ~/.config/omni/omni-vm.json
+
+# On the VM:
+python3 scripts/omni-project.py validate --config ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-project.py plan     --config ~/.config/omni/projects/<slug>.json
+python3 scripts/omni-project.py apply    --config ~/.config/omni/projects/<slug>.json --yes
+# On the VM, start OpenCode with the project environment loaded:
+omni-open
+```
+
+`omni-sync-env.py push` reads the required/optional key names from the
+project config's `secrets` block, takes values from the operator process
+environment or the local `secrets.source_file` (default `auto` chooses the
+file if present), writes the remote `secrets.env_file` and project
+`.omni-local/env`, both mode 600, over SSH stdin, and uploads `secrets.ssh_keys`
+pairs into `.omni-local/ssh/`; it never prints values. `omni-project.py apply`
+also syncs `secrets.env_file` into `.omni-local/env` and recreates the project
+container when the env content changes (so OpenCode inside the container
+receives the keys).
+
+`apply`:
+
+- creates the workspace, `.omni/`, `.omni-local/` (700), `.omni-local/ssh/`
+  (700), and `.worktrees/`;
+- clones/verifies every configured repo; existing SSH keys under
+  `.omni-local/ssh/` or the SSH agent are used for Git; HTTPS repos can use
+  `GITHUB_TOKEN` from `.omni-local/env` through a temporary askpass helper;
+- writes `.omni/project.json`, `.omni/orchestrator.config.json`,
+  `.omni/tiers.json`, `.omni/repo-registry.schema.json`, and a project-local
+  `opencode.json` with the permissive sandbox permission profile;
+- starts/reuses a persistent Docker container named `omni-<project>` with the
+  workspace mounted at `/workspace`, no Docker socket, `cap-drop ALL`,
+  `no-new-privileges`, memory/CPU limits, and host OpenCode binary/config
+  mounted when available.
+
+No secret values are generated or printed. If a private repo cannot be cloned,
+the script stops with the missing-access hint; place an existing SSH key in
+`.omni-local/ssh/` (or configure the SSH agent) and rerun.
+
+#### VM/project sandbox permissions
+
+`omni-vm-bootstrap.sh` writes a global `~/.config/opencode/opencode.json` with
+the permissive V2 profile from `config/opencode-sandbox-permissions.json`;
+`omni-project.py` writes the same profile into each project `opencode.json`.
+OpenCode 2.x uses the ordered `permissions` array (`action`, `resource`,
+`effect`); the old V1 `permission` object is removed.
+
+- Broad rules allow all actions/resources (`*`) and shell commands, so normal
+  shell/build/test commands run without prompting;
+- `ask` is retained for merges/pushes/deploys touching `main`, `prod`, or
+  `release` branches, `gh pr merge`, `gh release`, `gh workflow run *deploy*`,
+  `kubectl` mutations, `helm` release actions, `argocd`, `tofu/terraform apply`
+  or destroy, `ansible-playbook`, `make deploy/release/apps/prod/down/destroy`,
+  and production image/compose actions;
+- the deny list remains: `rm -rf*`, force-push/delete, repo create/delete/edit,
+  `git remote add/remove`, `git init`, `sudo`, `chown`, `dd`, `mkfs*`,
+  shutdown/reboot;
+- `external_directory` is allowed inside the dedicated sandbox;
+- **tmux terminal support:** bootstrap installs `kitty-terminfo` and
+  `ncurses-term` so `tmux` works when connected from a Kitty terminal
+  (`xterm-kitty`);
+- **agent permission blocks are stripped** from the VM's agent files during
+  bootstrap/project setup. OpenCode appends agent rules last, so leaving the
+  repo's V1 per-agent `"*": "ask"` block in place would override the sandbox
+  profile and cause shell prompts;
+- context/cache defaults baked into the generated configs:
+  - model limits: `1,048,576` context/input for `kimi-code/k3.1-pro`,
+    `mimo-v2.6-pro`, `mimo-v2.6-flash`, and
+    `opencode/deepseek-v4.1-flash` (`131,072` output for Kimi/MiMo,
+    `393,216` output for DeepSeek);
+  - `compaction`: `auto: true`, `background: true`, `keep.tokens: 15000`,
+    `buffer: "1%"` (compacts near the model limit);
+  - `warming`: enabled with `interval: "auto"` and `duration: "30 minutes"`
+    to keep recently active sessions' prompt cache warm. Warming sends
+    periodic transient model requests and can incur provider costs.
+
+#### Why the VM showed ~200K context instead of 1M
+
+OpenCode Zen exposes `opencode/deepseek-v4.1-flash-free` without credentials;
+the paid `opencode/deepseek-v4.1-flash` (1,048,576 context) is only available
+when `OPENCODE_API_KEY` (OpenCode 2.x) / `OPENCODE_ZEN_API_KEY` is loaded.
+Plain `opencode` on the VM host does not load `.omni-local/env`, and a
+previously started shared background service may also have been started
+without those keys, so OpenCode falls back to/selects the free model and shows
+a smaller context window. The VM wrapper links `opencode` to an env-loading
+launcher and `omni-sync-env.py` writes both Zen variable names.
+
+The VM bootstrap installs the OpenCode wrapper at `~/.opencode/bin/opencode`
+(PATH-first) and `/usr/local/bin/opencode`; it finds the nearest project
+`.omni-local/env`, loads it into the OpenCode process, and uses
+an environment-aware standalone server. Either command now works on the VM
+host:
+
+```bash
+cd /home/debian/workspace/locateflow
+opencode            # wrapper loads .omni-local/env
+# or
+omni-open
+```
+
+Existing sessions retain their previously selected model: close/reopen the TUI
+or use `/models` and choose `opencode/deepseek-v4.1-flash` (not the `-free`
+variant). A previously started shared background service may still be keyless;
+the wrapper uses a private standalone server so it is unaffected.
+
+Permissions are guardrails, not a security boundary. Keep GitHub branch
+protection for `main`, production deploy credentials outside the VM, and human
+approval for production.
+
+### What `omni-vm.py` does
+
+- `validate`: checks JSON shape, required fields, public key format, SSH paths,
+  and token source availability without network calls.
+- `plan`: read-only Proxmox checks — API version, node, VMID availability,
+  storage content types, and cloud image presence. It prints the planned VM and
+  writes nothing.
+- `apply`: owner-triggered create flow — downloads/imports the cloud image if
+  absent, creates the VM with cloud-init, resizes the disk, starts it, waits for
+  SSH, uploads the Omni checkout, and runs `scripts/omni-vm-bootstrap.sh`
+  (Docker + OpenCode + Omni + optional Tailscale package; no project names,
+  repositories, or secrets).
+- `bootstrap`: re-run only the post-boot install on an existing VM (useful if
+  first-boot cloud-init or package installation was interrupted).
+- `--no-bootstrap`: skip the post-boot install.
+- `--yes`: skip the interactive confirmation prompt in `apply`.
+
+### Tailscale remote access
+
+Set `bootstrap.tailscale.enabled` to `true` to install the Tailscale package on
+the VM during bootstrap. The bootstrap deliberately does **not** log in or embed
+an auth key.
+
+Owner steps after the VM is created:
+
+1. Install Tailscale on your workstation and sign in to your tailnet.
+2. SSH to the VM over the LAN (`ssh debian@<vm-ip>`), then run
+   `sudo tailscale up --ssh` and complete the browser login prompt.
+3. From the workstation (same tailnet), verify `tailscale status` and connect
+   using the VM's MagicDNS name, e.g. `ssh debian@omni-01`.
+4. Optional: `sudo tailscale serve` can expose a local web UI only inside your
+   tailnet. Do not expose Proxmox `:8006` or public ports.
+
+Tailscale is a private WireGuard-based tailnet; no router port forwarding or
+public IP is required.
+
 
 ## Installation
 
@@ -307,6 +688,7 @@ OPENCODE_ZEN_API_KEY
 - `GITHUB_TOKEN` is used for GitHub API operations only; SSH keys handle Git clone/fetch/push.
 - `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider (Xiaomi MiMo API).
 - `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (OpenCode Zen).
+- `OPENCODE_API_KEY` is the OpenCode 2.x built-in Zen auth variable; `omni-sync-env.py` writes it as an alias of `OPENCODE_ZEN_API_KEY`.
 - Do not commit real secret values.
 
 ### Model Allocation (3 tiers)

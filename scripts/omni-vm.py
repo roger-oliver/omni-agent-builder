@@ -632,8 +632,13 @@ def ssh_run(cfg: dict[str, Any], host: str, command: str,
     except subprocess.TimeoutExpired as exc:
         raise OmniVmError(f"SSH command timed out on {host}") from exc
     if proc.returncode != 0:
+        out = proc.stdout.decode(errors="replace").strip()
         err = proc.stderr.decode(errors="replace").strip()
-        raise OmniVmError(f"SSH command failed on {host} (exit {proc.returncode}): {err[:500]}")
+        combined = "\n".join(part for part in (out, err) if part)
+        tail = "\n".join(combined.splitlines()[-15:])
+        raise OmniVmError(
+            f"SSH command failed on {host} (exit {proc.returncode}):\n{tail}"
+        )
     return proc
 
 

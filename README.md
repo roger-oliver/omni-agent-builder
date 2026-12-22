@@ -429,6 +429,12 @@ Fish users can instead keep the variable in a mode-600 startup file such as
 `~/.config/fish/conf.d/tailscale-env.fish` (`set -gx TAILSCALE_AUTH_KEY tskey-…`);
 fish sources it automatically at every startup, so no `export` is needed.
 
+The auth key is consumed by the join: a **single-use** key only works for one
+VM creation, so create a **reusable** key (or a fresh single-use key for every
+`apply`). If the key was already used, bootstrap stops at `tailscale up` with
+`backend error: invalid key` and the VM is left without OpenCode/Omni until a
+valid key is supplied and `omni-vm.py bootstrap` (or `omni-deploy.py`) is re-run.
+
 **Owner login (no key).** If neither `auth_key_env` nor `auth_key_file` is set,
 bootstrap only installs the package:
 

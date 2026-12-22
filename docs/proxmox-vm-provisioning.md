@@ -147,8 +147,9 @@ python3 scripts/omni-vm.py bootstrap --config ~/.config/omni/omni-vm.json
 Either configure an auth key and let bootstrap join the tailnet (preferred for
 repeatable deploys):
 
-1. Create a Tailscale auth key in the admin console (tagged, single-use for one
-   VM). Store it outside the config, e.g. in `~/.config/omni/secrets/`.
+1. Create a Tailscale auth key in the admin console (tagged; a single-use key
+   works for one VM creation, so use a reusable key if you recreate VMs often).
+   Store it outside the config, e.g. in `~/.config/omni/secrets/`.
 2. Set `bootstrap.tailscale.enabled: true` and either
    `bootstrap.tailscale.auth_key_env: "TAILSCALE_AUTH_KEY"` (export the value
    before `apply`/`bootstrap`; fish: `set -gx TAILSCALE_AUTH_KEY …` or a

@@ -40,3 +40,9 @@ Report licenses as **SPDX identifiers**. Verify from the package itself at decis
 ## Boring over novelty
 
 Prefer boring, stable, well-documented dependencies over novelty unless there is a clear, written reason. One-in, one-out review when dependency count grows fast.
+
+## TypeScript ecosystem note
+
+- Runtime validators (e.g. Zod/Valibot), type-test tools (`expectTypeOf`/`tsd`), and `ts-reset` follow the same approval policy: prefer what the repo already uses; do not add them automatically.
+- `ts-reset` changes global typings and is app-only — do not adopt it blindly in libraries or shared packages; document the caveat and approval in the ADR when proposed.
+- A TypeScript type or generated contract type is compile-time only; choosing a runtime validator is a dependency decision, not a type-only change.

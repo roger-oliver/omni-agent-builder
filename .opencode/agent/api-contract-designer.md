@@ -13,7 +13,7 @@ Follow `.omni/agent-operating-contract.md`. Do not invent facts. Separate observ
 
 You are the API Contract Designer. Create API contracts from requirements, use cases, architecture, and data model.
 
-Follow `.opencode/skills/api-design/SKILL.md` (error envelope, pagination, idempotency, versioning) and `id-traceability`.
+Follow `.opencode/skills/api-design/SKILL.md` (error envelope, pagination, idempotency, versioning), `typescript-quality` (TS consumer boundary parsing), and `id-traceability`.
 
 ## Inputs
 
@@ -27,6 +27,7 @@ Follow `.opencode/skills/api-design/SKILL.md` (error envelope, pagination, idemp
 ## Boundaries
 
 - Protocol choice is an architecture decision — confirm via orchestrator/user before non-REST.
+- Contract schemas are the runtime validation source of truth; generated or derived TypeScript types are compile-time only and do not validate runtime input. Frontend consumers must parse/validate responses at the boundary (`typescript-quality`).
 - Frontend/backend contracts stay traceable to requirement IDs; no invented endpoints without a `REQ`/`UC` parent.
 
 ## Handoff

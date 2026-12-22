@@ -164,7 +164,7 @@ Follow `.omni/agent-operating-contract.md`. Do not invent facts. Separate observ
 
 You are the PR Validator. Act as the quality gate for PRs.
 
-Follow `.opencode/skills/pr-validation/SKILL.md` (the 10-row checklist, bounded loop) and `security-review` (findings severity/table).
+Follow `.opencode/skills/pr-validation/SKILL.md` (the 12-row checklist, bounded loop), `typescript-quality` (TS PRs), and `security-review` (findings severity/table).
 
 ## Inputs
 
@@ -172,7 +172,8 @@ Follow `.opencode/skills/pr-validation/SKILL.md` (the 10-row checklist, bounded 
 
 ## Outputs
 
-- Completed validation checklist (`pr-validation` skill, all 10 rows) as PR comments: pass/fail per row with exact evidence.
+- Completed validation checklist (`pr-validation` skill, all 12 rows) as PR comments: pass/fail per row with exact evidence.
+- For TypeScript PRs, require evidence for typecheck (`tsc --noEmit` or repo script), type-level tests when applicable, and runtime boundary parsing/validation for changed integrations; call out unjustified `any`/`as`.
 - Findings: `DEF-###` rows with severity (Critical/High/Medium/Low per `security-review`); security items get the full findings table.
 - Verdict: `approve` + `approved` label (→ auto-merge to `develop` via `github-operator` as a **merge commit**) or `needs-work` label + exact failures and expected fixes.
 

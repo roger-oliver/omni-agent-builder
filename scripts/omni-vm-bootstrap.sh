@@ -2,7 +2,9 @@
 # Project-agnostic base VM bootstrap for Omni.
 # Runs on the Debian 13 base VM as root (normally via `sudo -n bash -s -- ...`).
 # Installs base tooling, OpenCode, and an Omni checkout; it never installs or
-# references any project. No secrets, tokens, or private keys go here.
+# references any project. No secrets, tokens, or private keys are embedded
+# here; an optional Tailscale auth key is supplied at runtime as a temporary
+# file path and deleted right after `tailscale up`.
 set -euo pipefail
 
 TARGET_USER=""
@@ -17,6 +19,8 @@ OPENCODE_VERSION=""
 EXTRA_PACKAGES=""
 INSTALL_TAILSCALE="false"
 TAILSCALE_INSTALL_URL="https://tailscale.com/install.sh"
+TAILSCALE_AUTH_KEY_FILE=""
+TAILSCALE_SSH="true"
 PROVIDERS_FILE=""
 
 while [ "$#" -gt 0 ]; do
@@ -33,6 +37,8 @@ while [ "$#" -gt 0 ]; do
     --extra-packages) EXTRA_PACKAGES="$2"; shift 2 ;;
     --tailscale) INSTALL_TAILSCALE="$2"; shift 2 ;;
     --tailscale-install-url) TAILSCALE_INSTALL_URL="$2"; shift 2 ;;
+    --tailscale-auth-key-file) TAILSCALE_AUTH_KEY_FILE="$2"; shift 2 ;;
+    --tailscale-ssh) TAILSCALE_SSH="$2"; shift 2 ;;
     --providers-file) PROVIDERS_FILE="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -81,18 +87,49 @@ if [ "$INSTALL_TAILSCALE" = "true" ]; then
   if command -v tailscale >/dev/null 2>&1; then
     echo "[bootstrap] Tailscale already installed"
   else
-    echo "[bootstrap] installing Tailscale package (no login/auth key)"
+    echo "[bootstrap] installing Tailscale package"
     ts_tmp="$(mktemp)"
     curl -fsSL "$TAILSCALE_INSTALL_URL" -o "$ts_tmp"
     chmod 644 "$ts_tmp"
     sh "$ts_tmp"
     rm -f "$ts_tmp"
   fi
-  if command -v tailscale >/dev/null 2>&1; then
-    echo "[bootstrap] Tailscale installed; owner must sign in and run: sudo tailscale up --ssh"
-  else
+  if ! command -v tailscale >/dev/null 2>&1; then
     echo "[bootstrap] Tailscale installer finished but tailscale command is missing" >&2
     exit 1
+  fi
+  if [ -n "$TAILSCALE_AUTH_KEY_FILE" ]; then
+    if [ ! -s "$TAILSCALE_AUTH_KEY_FILE" ]; then
+      echo "[bootstrap] Tailscale auth key file is missing or empty" >&2
+      exit 1
+    fi
+    if [ -n "$(tailscale ip -4 2>/dev/null | head -1)" ]; then
+      echo "[bootstrap] Tailscale already connected; skipping tailscale up"
+    else
+      echo "[bootstrap] joining tailnet with the provided auth key"
+      ts_up=(tailscale up --auth-key="file:$TAILSCALE_AUTH_KEY_FILE")
+      if [ "$TAILSCALE_SSH" = "true" ]; then
+        ts_up+=(--ssh)
+      fi
+      ts_ok=0
+      for attempt in 1 2 3; do
+        if "${ts_up[@]}"; then
+          ts_ok=1
+          break
+        fi
+        echo "[bootstrap] tailscale up attempt $attempt failed" >&2
+        sleep 5
+      done
+      rm -f "$TAILSCALE_AUTH_KEY_FILE"
+      if [ "$ts_ok" != "1" ]; then
+        echo "[bootstrap] tailscale up failed; check the auth key and tailnet ACL" >&2
+        exit 1
+      fi
+      echo "[bootstrap] Tailscale connected: $(tailscale ip -4 2>/dev/null | head -1)"
+    fi
+    rm -f "$TAILSCALE_AUTH_KEY_FILE"
+  else
+    echo "[bootstrap] Tailscale installed; owner must sign in and run: sudo tailscale up --ssh"
   fi
 fi
 

@@ -64,7 +64,10 @@
     },
     "tailscale": {
       "enabled": false,
-      "install_url": "https://tailscale.com/install.sh"
+      "install_url": "https://tailscale.com/install.sh",
+      "auth_key_env": "",
+      "auth_key_file": "",
+      "ssh": true
     },
     "omni": {
       "source": "local",

@@ -3,6 +3,15 @@
 All notable changes to Omni-Agent-Builder follow [SemVer](https://semver.org).
 Entries cite PRs and ADRs where applicable.
 
+## Unreleased
+
+### Added
+- `omni-vm` Tailscale auto-join: `bootstrap.tailscale.auth_key_env` (env var
+  name) and `bootstrap.tailscale.auth_key_file` (operator-owned file) let the
+  bootstrap run `tailscale up --auth-key=file:<tmp> --ssh` so a new VM comes up
+  tailnet-ready and reachable from mobile; the key is uploaded over SSH to a
+  `600` temp file and deleted after use (never in the config, argv, or logs).
+
 ## v0.5.0 — 2026-12-11
 
 Kimi T1, DeepSeek T2/T3, and web image generation.

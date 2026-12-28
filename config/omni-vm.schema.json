@@ -285,6 +285,19 @@
             "install_url": {
               "type": "string",
               "pattern": "^https?://"
+            },
+            "auth_key_env": {
+              "type": "string",
+              "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*)?$",
+              "description": "Name of the environment variable holding the Tailscale auth key. Never the key value."
+            },
+            "auth_key_file": {
+              "type": "string",
+              "description": "Path to an operator-owned file containing the Tailscale auth key (chmod 600). Never commit it."
+            },
+            "ssh": {
+              "type": "boolean",
+              "description": "Pass --ssh to tailscale up (Tailscale SSH per tailnet ACL). Default true when an auth key is configured."
             }
           }
         },

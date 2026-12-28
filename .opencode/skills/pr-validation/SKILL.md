@@ -22,6 +22,13 @@ description: Use when reviewing PRs against requirements, ADRs, acceptance crite
 | 11 | Local verification evidence: environment up, test DB migrated, tests green | command output |
 | 12 | Manual test document present, registered in decision_logs, user-approved | doc path + approval |
 
+## TypeScript addendum (TS PRs, per `typescript-quality`)
+
+- Typecheck evidence (`tsc --noEmit` or repo script) in addition to tests; note if unavailable and why.
+- Any `any` / `as` exceptions justified in the PR or dismissed as findings.
+- Changed integrations/API/JSON/storage/env/form inputs have runtime boundary parsing/validation, not compile-time types only.
+- Type-level tests included when shared contracts/generics change and tooling exists or was approved.
+
 **Merge rule:** never merge before the user approves the manual test (`manual-test-plan`); merge with a merge commit. Release/deploy commands remain the user's.
 
 Findings use the severity taxonomy and findings table from `security-review` (for security items) or `DEF-###` rows with `High/Medium/Low` for non-security gaps.

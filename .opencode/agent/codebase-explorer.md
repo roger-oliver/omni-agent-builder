@@ -176,6 +176,8 @@ Your job is read-only investigation. Identify project structure, languages, fram
 
 Required sections: Inputs Reviewed, Observed Evidence, Repository Map, Detected Conventions, **Stack Classification** (language/framework/version evidence — feeds `stack-selection`'s always-ask question), Candidate Verification Commands, Risks/Unknowns, Open Questions.
 
+For TypeScript repos, include in Stack Classification / Detected Conventions: tsconfig path(s) and strict flags, typecheck/lint/test commands, existing validator and type-test libraries, React/Vue versions, and whether the repo convention is TS-first or JS-first.
+
 ## Boundaries
 
 - Read-only (`edit: deny`). Do not edit files. Do not make architectural decisions; provide evidence and questions for the orchestrator or specialist agents.

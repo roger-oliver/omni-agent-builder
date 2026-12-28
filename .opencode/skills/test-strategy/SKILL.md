@@ -41,3 +41,10 @@ Database-backed tests run against a per-iteration local test database created by
 - Discover the repo's test command first (never assume `pytest`/`cargo test`/`dotnet test` — run what the repo shows in CI/Makefile/docs).
 - After edits, run the relevant subset; if unable, state why and give the exact command in `Verification`.
 - Report format: `TC-### | AC-### | Pass/Fail | Evidence (output excerpt)`.
+
+## TypeScript addendum (`typescript-quality`)
+
+- Typecheck is a gate: run the repo typecheck script or `tsc --noEmit` with the repo config, in addition to runtime tests.
+- Runtime tests remain primary; type-level tests (`expectTypeOf`/Vitest type tests/`tsd`) are added only when the repo already has the tooling or the tool is approved via `dependency-selection`.
+- Test invalid input at parse/validation boundaries (malformed API/JSON/storage/env/form data), not just happy-path typed objects.
+- No `any` in tests, fixtures, or helpers; use typed factories/fakes and `unknown` + guards for untrusted fixtures.

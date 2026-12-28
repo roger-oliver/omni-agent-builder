@@ -1,7 +1,7 @@
 ---
 description: Defines structured logging, tracing, correlation, and PII-safe observability conventions.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

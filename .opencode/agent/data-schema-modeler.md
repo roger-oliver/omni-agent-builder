@@ -1,7 +1,7 @@
 ---
 description: Designs data models, ERDs, dictionaries, indexes, and migration strategy.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

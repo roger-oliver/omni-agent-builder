@@ -1,7 +1,7 @@
 ---
 description: Converts raw stakeholder input into formal business context documents.
 mode: subagent
-model: mimo/mimo-v2.6-pro
+model: kimi-code/k3.1-pro
 permission:
   edit: ask
   bash: ask

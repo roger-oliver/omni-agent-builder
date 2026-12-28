@@ -16,8 +16,10 @@ Notes:
 
 - `GITHUB_TOKEN` is used for GitHub API operations.
 - SSH keys are still used for Git clone/fetch/push.
-- `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider (Xiaomi MiMo API, used for `mimo/mimo-v2.6-pro` and `mimo/mimo-v2.6-flash`).
-- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (OpenCode Zen, used for `opencode/deepseek-v4.1-flash` and fallback models).
+- `KIMI_API_KEY` authenticates the `kimi-code` provider (Kimi Code plan, used for `kimi-code/k3.1-pro`).
+- `OPENCODE_ZEN_API_KEY` authenticates `opencode/deepseek-v4.1-flash` (T2/T3) and the Seedream 5.5 image model.
+- `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider; MiMo is retained for optional/manual use only, not the current T1/T2/T3 allocation.
+- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (T2/T3 and Seedream 5.5 image generation).
 - Do not commit real secret values.
 
 ## 2. Model IDs
@@ -27,9 +29,8 @@ Omni uses Chinese cloud models only — no Anthropic models, no local runtimes (
 The configured model IDs are:
 
 ```text
-mimo/mimo-v2.6-pro        # T1 Thinkers  - $0.435/$0.87 per 1M tokens, 1M context
-mimo/mimo-v2.6-flash      # T2 Builders  - $0.14/$0.28 per 1M tokens, 1M context
-opencode/deepseek-v4.1-flash # T3 Operators - $0.30/$1.20 per 1M tokens, 1M context
+kimi-code/k3.1-pro           # T1 Thinkers  - Kimi Code plan, 1M context (Pro)
+opencode/deepseek-v4.1-flash # T2/T3        - $0.12/$0.48 per 1M tokens, 1M/384K
 ```
 
 Every model ID must include its provider prefix. Keep these IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, and `opencode.json`. If a configured model is unavailable, stop and ask; never substitute silently.
@@ -39,18 +40,18 @@ Every model ID must include its provider prefix. Keep these IDs in sync across a
 | Agent/work type | Model | Tier |
 |---|---|---|
 | Orchestration | `opencode/deepseek-v4.1-flash` | T3 |
-| Strategy and definition | `mimo/mimo-v2.6-pro` | T1 |
-| Design and architecture | `mimo/mimo-v2.6-pro` | T1 |
-| UI/UX design | `mimo/mimo-v2.6-pro` | T1 |
-| Legacy analysis | `mimo/mimo-v2.6-pro` | T1 |
-| Security analysis (SAST/DAST, dependencies) | `mimo/mimo-v2.6-pro` | T1 |
-| PR validation | `mimo/mimo-v2.6-pro` | T1 |
-| Backend/frontend code generation | `mimo/mimo-v2.6-flash` | T2 |
-| Unit test generation | `mimo/mimo-v2.6-flash` | T2 |
-| QA and performance testing | `mimo/mimo-v2.6-flash` | T2 |
-| DevOps and release | `mimo/mimo-v2.6-flash` | T2 |
-| Observability | `mimo/mimo-v2.6-flash` | T2 |
-| Documentation | `mimo/mimo-v2.6-flash` | T2 |
+| Strategy and definition | `kimi-code/k3.1-pro` | T1 |
+| Design and architecture | `kimi-code/k3.1-pro` | T1 |
+| UI/UX design | `kimi-code/k3.1-pro` | T1 |
+| Legacy analysis | `kimi-code/k3.1-pro` | T1 |
+| Security analysis (SAST/DAST, dependencies) | `kimi-code/k3.1-pro` | T1 |
+| PR validation | `kimi-code/k3.1-pro` | T1 |
+| Backend/frontend code generation | `opencode/deepseek-v4.1-flash` | T2 |
+| Unit test generation | `opencode/deepseek-v4.1-flash` | T2 |
+| QA and performance testing | `opencode/deepseek-v4.1-flash` | T2 |
+| DevOps and release | `opencode/deepseek-v4.1-flash` | T2 |
+| Observability | `opencode/deepseek-v4.1-flash` | T2 |
+| Documentation | `opencode/deepseek-v4.1-flash` | T2 |
 | Codebase exploration | `opencode/deepseek-v4.1-flash` | T3 |
 | Traceability governance | `opencode/deepseek-v4.1-flash` | T3 |
 | GitHub operations | `opencode/deepseek-v4.1-flash` | T3 |
@@ -58,13 +59,13 @@ Every model ID must include its provider prefix. Keep these IDs in sync across a
 Current agent defaults:
 
 ```text
-solution-architect      -> mimo/mimo-v2.6-pro
-ui-ux-designer          -> mimo/mimo-v2.6-pro
+solution-architect      -> kimi-code/k3.1-pro
+ui-ux-designer          -> kimi-code/k3.1-pro
 codebase-explorer       -> opencode/deepseek-v4.1-flash
-technical-writer        -> mimo/mimo-v2.6-flash
+technical-writer        -> opencode/deepseek-v4.1-flash
 ```
 
-See `.omni/model-allocation-policy.md` for the complete per-agent roster, deprecated-model list, and the optional `opencode/kimi-k2.7-code` experiment note.
+See `.omni/model-allocation-policy.md` for the complete per-agent roster, the deprecated-model list, the no-fallback rule, and the Seedream 5.5 image-generation note.
 
 ## 3. Suggested `opencode.json`
 
@@ -73,7 +74,7 @@ Create this manually in the repository root or merge it into your existing OpenC
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "mimo/mimo-v2.6-flash",
+  "model": "opencode/deepseek-v4.1-flash",
   "small_model": "opencode/deepseek-v4.1-flash",
   "default_agent": "omni-orchestrator",
   "provider": {
@@ -94,6 +95,23 @@ Create this manually in the repository root or merge it into your existing OpenC
           "name": "mimo-v2.6-flash",
           "limit": { "context": 1048576, "output": 131072 },
           "modalities": { "input": ["text", "image", "video", "audio"], "output": ["text"] }
+        }
+      }
+    },
+    "kimi-code": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Kimi Code",
+      "options": {
+        "baseURL": "https://api.kimi.ai/coding/v1",
+        "apiKey": "{env:KIMI_API_KEY}"
+      },
+      "models": {
+        "k3.1-pro": {
+          "name": "Kimi K3.1 Pro",
+          "limit": { "context": 1048576, "output": 131072 },
+          "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
+          "tool_call": true,
+          "reasoning": true
         }
       }
     },

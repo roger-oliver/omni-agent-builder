@@ -32,6 +32,12 @@ Defaults: REST + OpenAPI 3.x unless the architecture selects GraphQL/gRPC explic
 - Filtering/sorting: declared in the contract with allowed fields enumerated.
 - Unsafe creates that clients may retry: accept `Idempotency-Key` header; declare retention window.
 
+## Runtime parsing & validation (client and server boundaries)
+
+- Contract schemas are the validation source of truth; generated/derived TypeScript types are compile-time only and must not be trusted as runtime checks.
+- Parse/validate request input at the server edge and response/external data at the client edge (`typescript-quality`), converting untrusted values into known types once.
+- Validation failures use the standard error envelope with `400` (syntax/malformed) or `422` (well-formed but semantically invalid) and field-level `details`; never leak secrets/PII.
+
 ## Versioning
 
 - URL major version (`/v1/…`) or header versioning — pick one, document it in the contract and an ADR.

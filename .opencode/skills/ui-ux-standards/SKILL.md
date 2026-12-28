@@ -39,6 +39,15 @@ Checklist for every user-facing screen:
 - Cover **interaction states** per component: default, hover, focus, active, disabled, loading, empty, error.
 - Content and microcopy written out (no "lorem"); locale assumptions stated.
 
+## Component contract specs (for typed builders)
+
+For each component specification, name:
+
+- Required vs optional inputs/props and their value domains.
+- Emitted events/callbacks with payload shape.
+- Slots/children and their expected content or fallback.
+- State variants (default/loading/empty/error/disabled/etc.) and which combinations are legal, so builders can model typed/discriminated props per `typescript-quality`.
+
 ## Handoff to builders
 
-Deliverables bundle: journeys (UC links), wireframes, state matrix, token JSON, a11y notes, open questions. Frontend engineers consume exactly this bundle (`frontend-vue-engineer`, `frontend-react-engineer`).
+Deliverables bundle: journeys (UC links), wireframes, component contract specs, state matrix, token JSON, a11y notes, open questions. Frontend engineers consume exactly this bundle (`frontend-vue-engineer`, `frontend-react-engineer`).

@@ -18,6 +18,8 @@ The orchestrator **must ask the user** which stack to use for each product or ma
 | Backend Node/TypeScript | **Excluded** unless the user changes this decision |
 | Local LLM runtimes | Excluded (see `model-allocation`) |
 
+TypeScript/JavaScript are **frontend-focused** (Vue/React and their test/support code); Node/TypeScript backend remains excluded unless the owner changes `.omni/stack-policy.md`. For TypeScript frontends, inspect and record tsconfig path/strict flags and the typecheck command (repo script or `tsc --noEmit`) alongside the stack choice (see `typescript-quality`).
+
 Pinned defaults the user has already decided: Rust **1.96.0**, .NET SDK **10 LTS**. If a repo pins different versions, follow the repo and note the deviation.
 
 ## Decision matrix (present when recommending)

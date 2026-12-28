@@ -3,6 +3,85 @@
 All notable changes to Omni-Agent-Builder follow [SemVer](https://semver.org).
 Entries cite PRs and ADRs where applicable.
 
+## v0.5.0 — 2026-12-28
+
+Proxmox base-VM provisioning with one-command project deployment, Tailscale
+auto-join, Kimi/DeepSeek model tiers, web image generation, and TypeScript
+quality guidance.
+
+### Added
+- **Project-agnostic Proxmox base-VM provisioning** (PR #20): `scripts/omni-vm.py`
+  (`validate` / `plan` / `apply` / `bootstrap`) creates and bootstraps a Debian 13
+  cloud VM through the native Proxmox API; JSON schema and sanitized example
+  (`config/omni-vm.schema.json`, `config/omni-vm.example.json`) keep the VM free
+  of project names and secrets.
+- **`scripts/omni-config.py`**: interactive generators for
+  `~/.config/omni/omni-vm.json` and per-project configs (`init-vm`,
+  `init-project <slug>`, `validate`); secrets are referenced by env-var name or
+  0600 file only.
+- **`scripts/omni-deploy.py`**: one-command end-to-end deploy — VM apply,
+  `omni-sync-env.py push` (project secrets and SSH key pairs streamed over SSH
+  stdin, values never printed), upload project config, `omni-project.py apply`.
+- **`scripts/omni-project.py`**: project workspace/container runner on the VM —
+  writes `.omni/{project.json,orchestrator.config.json,tiers.json,repo-registry.schema.json}`,
+  generates the project `opencode.json` from the permissive sandbox profile,
+  clones/verifies configured repositories, and starts an isolated per-project
+  Docker container (`cap-drop ALL`, no Docker socket, memory/CPU/PID limits).
+- **`scripts/omni-open.sh` / `scripts/opencode-wrapper.sh`**: environment-aware
+  OpenCode launchers that load the nearest project `.omni-local/env` and use a
+  standalone server.
+- **`config/omni-providers.example.json` / `~/.config/omni/providers.json`**:
+  single source for model providers (Kimi Code, MiMo, OpenCode Zen) — base URLs,
+  models, context/output limits; the VM's global OpenCode config is generated
+  from it.
+- **Tailscale auto-join for VM bootstrap** (PR #21):
+  `bootstrap.tailscale.auth_key_env`, `auth_key_file`, and `ssh` fields; the key
+  is uploaded over SSH to a `600` temp file,
+  `tailscale up --auth-key=file:<tmp> --ssh` joins the tailnet during bootstrap,
+  and the temp file is removed after use (never in config, argv, or logs).
+- **`typescript-quality` skill** (PR #19): strict TypeScript baseline, boundary
+  parsing, sound state modeling, typed React/Vue components, and type-level
+  tests, wired into frontend, test, and validator agents.
+- **`web-image-generator` agent + `scripts/generate-web-image.py`** (PR #17):
+  Seedream 5.5 website imagery via OpenCode Zen ($0.02 / 1K image, $0.035 / 2K).
+- **Offline test suites** for VM config, project provisioning, env sync and VM
+  scripts (`tests/test_omni_{config,project,sync_env,vm}.py`, 26 tests).
+- **Docs**: `docs/proxmox-vm-provisioning.md`, operator config layout
+  (`~/.config/omni/`), fish + bash installer parity (`install.fish`,
+  `setup-omni-project.fish`).
+
+### Changed
+- **Model tiers**: T1 (14 agents) → `kimi-code/k3.1-pro` via the Kimi Code plan
+  (1M context, no fallback); T2 (23 agents) and T3 (4 agents) →
+  `opencode/deepseek-v4.1-flash` via OpenCode Zen (1M context / 384K output);
+  default and `small_model` set accordingly; MiMo retained for optional/manual
+  use only.
+- **`kimi-code` provider config** (`KIMI_API_KEY`) and an orchestrator
+  on-demand specialist entry for web imagery.
+- **OpenCode V2 permissions** in the VM/project profiles and raised model
+  context limits.
+- **Roster**: 42 agents / 22 skills (added `web-image-generator` agent and
+  `typescript-quality` skill).
+
+### Fixed
+- VM bootstrap hardening: wait for first-boot cloud-init/apt lock, install Docker
+  CLI, kitty terminfo for tmux.
+- `opencode` wrapper installed PATH-first at `~/.opencode/bin/opencode`; wrapper
+  loads the project env for Zen models.
+- Reset stale VM SSH host key on recreate; HTTPS `GITHUB_TOKEN` fallback for repo
+  clones when no usable SSH key.
+- OpenCode 2.x Zen key alias (`OPENCODE_API_KEY` ↔ `OPENCODE_ZEN_API_KEY`).
+- SSH failure reporting shows the tail of the bootstrap output instead of the
+  head.
+
+### Notes
+- Verified by CI `omni-validate` (JSON, agent/skill structure, permission map,
+  secret scan) and 26 offline unit tests; the end-to-end `omni-deploy.py` flow
+  (VM + secrets/SSH sync + project workspace/container + Tailscale join) was
+  exercised on Proxmox.
+- The optional `local_env`/local-VM workflow was not exercised for this release.
+- Rollback: previous release tag `v0.4.0` (`ec65424`).
+
 ## v0.4.0 — 2026-11-27
 
 Local-first delivery workflow, project-scoped autonomy, and an orchestrator

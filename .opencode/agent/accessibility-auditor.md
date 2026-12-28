@@ -1,7 +1,7 @@
 ---
 description: Audits delivered UI against WCAG 2.2 AA with evidence, producing accessibility findings with severity and remediation.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash:

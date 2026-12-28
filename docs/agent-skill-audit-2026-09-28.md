@@ -446,3 +446,10 @@ Implemented (infra- and project-agnostic by design):
   skills, vocabulary, model-allocation (T2), CHANGELOG.
 
 Deferred by instruction: global config sync and merge to `develop`.
+
+## 22. TypeScript quality guidance (2026-12-22)
+
+- Added `typescript-quality` skill (22 skills total): Matt Pocock-inspired TS frontend guidance — strict compiler baseline, repo conventions first, boundary parsing ("parse, don't validate"), illegal-state modeling, typed React/Vue components, type-level test tooling, and `ts-reset` caveat. Node/TypeScript backend remains excluded.
+- Updated agents: `frontend-react-engineer`, `frontend-vue-engineer`, `unit-test-generator`, `integration-tester`, `e2e-test-engineer`, `api-contract-designer`, `solution-architect`, `codebase-explorer`, `pr-validator` (12-row checklist reference fixed).
+- Updated skills: `test-strategy`, `dependency-selection`, `api-design`, `pr-validation`, `stack-selection`, `ui-ux-standards`.
+- No new dependencies, model changes, permission changes, or `opencode.json` changes.

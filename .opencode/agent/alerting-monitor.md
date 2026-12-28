@@ -1,7 +1,7 @@
 ---
 description: Designs SLOs, SLIs, dashboards, monitors, and alert thresholds.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

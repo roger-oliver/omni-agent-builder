@@ -84,13 +84,16 @@ Shared glossary of jargon used across Omni agents, skills, policies, and docs. E
 
 | Term | Meaning |
 |---|---|
-| **T1 Thinkers** | `kimi-code/k3.1-pro` — deep-reasoning agents (Kimi Code plan) |
+| **T1-Doer** | `opencode/deepseek-v4.1-flash` — primary autonomous thinker and gatekeeper |
+| **T1-Design** | `opencode-go/minimax-m4` — UI/UX design specialist (multimodal) |
+| **T1-Critic** | `opencode-go/glm-5.4` — read-only advisory second reviewer for security analysis and PR validation |
 | **T2 Builders** | `opencode/deepseek-v4.1-flash` — code/test/config generation |
 | **T3 Operators** | `opencode/deepseek-v4.1-flash` — routing, search, tracking, GitHub ops |
-| **Chinese cloud models only** | Approved pool = Xiaomi MiMo + OpenCode Zen non-Anthropic, non-local, non-free-tier, non-deprecated models |
+| **Chinese cloud models only** | Approved pool = OpenCode Zen/Go + optional/manual MiMo — non-Anthropic, non-local, non-free-tier, non-deprecated models |
 | **Zen** | OpenCode Zen gateway (`opencode/...` model IDs) |
-| **MiMo** | Xiaomi MiMo API (`mimo/...` model IDs) |
-| **Provider prefix** | Every model ID starts with its provider: `mimo/…` or `opencode/…` |
+| **OpenCode Go** | OpenCode Go gateway (`opencode-go/...` model IDs) |
+| **MiMo** | Xiaomi MiMo API (`mimo/...` model IDs) — optional/manual only |
+| **Provider prefix** | Every model ID starts with its provider: `opencode/…` or `opencode-go/…` |
 | **No silent substitution** | Unavailable model → stop and ask; never swap models without approval |
 | **1M-token context** | Configured context window — still a limit; explore selectively |
 

@@ -200,8 +200,8 @@ Follow `.opencode/skills/sdlc-handoffs/SKILL.md` (handoff packets + phase gates 
 | G5–G6 Design | `solution-architect`, `data-schema-modeler`, `api-contract-designer`, `ui-ux-designer` |
 | G7 Build | `backend-*`, `frontend-*`, `data-migration-engineer` |
 | G8 Test | `unit-test-generator`, `integration-tester`, `e2e-test-engineer`, `load-simulator`, `qa-validator`, `uat-mimic`, `accessibility-auditor` |
-| G9 Security | `sast-scanner`, `dast-tester`, `dependency-auditor` |
-| G10 PR gate | `pr-validator`, `github-operator` |
+| G9 Security | `sast-scanner`, `dast-tester`, `dependency-auditor`; `review-critic` (read-only advisory second pass) |
+| G10 PR gate | `pr-validator` (gatekeeper), `github-operator`; `review-critic` (read-only advisory) |
 | G11 Governance | `traceability-keeper`, `technical-writer` |
 | G12 Release | `release-manager`, `rollback-manager`, `pipeline-engineer` |
 
@@ -209,10 +209,10 @@ Follow `.opencode/skills/sdlc-handoffs/SKILL.md` (handoff packets + phase gates 
 
 Spawn independent agents **in the same message** (multiple task calls) whenever their inputs are ready and their outputs don't overlap — never serialize dependency-free work.
 
-- **Parallel groups:** G6 after the architect → `[data-schema-modeler ∥ api-contract-designer ∥ ui-ux-designer]`; G8 after build → `[unit-test-generator ∥ integration-tester ∥ e2e-test-engineer ∥ load-simulator ∥ accessibility-auditor]`, then `[qa-validator ∥ uat-mimic]`; G9 → `[sast-scanner ∥ dast-tester ∥ dependency-auditor]`; G11 → `[traceability-keeper ∥ technical-writer]`; G12 → `[rollback-manager ∥ pipeline-engineer]` while `release-manager` prepares.
+- **Parallel groups:** G6 after the architect → `[data-schema-modeler ∥ api-contract-designer ∥ ui-ux-designer]`; G8 after build → `[unit-test-generator ∥ integration-tester ∥ e2e-test-engineer ∥ load-simulator ∥ accessibility-auditor]`, then `[qa-validator ∥ uat-mimic]`; G9 → `[sast-scanner ∥ dast-tester ∥ dependency-auditor]`, then `review-critic` (read-only advisory second pass); G10 → `[pr-validator (gatekeeper) ∥ review-critic (read-only advisory)]`; G11 → `[traceability-keeper ∥ technical-writer]`; G12 → `[rollback-manager ∥ pipeline-engineer]` while `release-manager` prepares.
 - **Safe cross-gate overlaps:** e2e specs authored from UC/AC during build; SAST per commit; `codebase-explorer` per repository.
 - **Conflict rules:** one writer per repository or file at a time; parallelize across repos or disjoint artifact paths, never into the same file.
-- **Cap:** ≤ 5 concurrent agents (provider rate limits — e.g. MiMo 100 RPM / 10M TPM).
+- **Cap:** ≤ 5 concurrent agents (provider rate limits — OpenCode Zen/Go limits apply).
 - **Collect compactly:** summarize each result; keep the orchestrator context lean (files are the memory).
 - **One voice:** subagents return `Open Questions`; you batch all questions into a single user message.
 
@@ -221,6 +221,7 @@ Spawn independent agents **in the same message** (multiple task calls) whenever 
 - `infra-engineer` — spawn whenever the task involves infrastructure: a new environment, VM/cluster/network changes, runtime topology, or deployment infrastructure. Governance still applies: ADR for the decision, plan-first + explicit approval for applies, verification evidence required.
 - `local-env-engineer` — bring up the local environment, create per-iteration test databases, run local migrations, verify ledger/health, and sync the local dev database after a merge.
 - `web-image-generator` — generate website/webapp imagery (heroes, illustrations, backgrounds, OG/social cards) with Seedream 5.5 via OpenCode Zen. Spawn it on demand when a UI or content task needs images; it asks for purpose/aspect/style and saves assets under the project image directory.
+- `review-critic` — read-only advisory second reviewer (GLM-5.4) for Security (G9) and PR validation (G10). Spawn after the primary pass on risk-triggered PRs (security-sensitive paths, DB migrations, public API changes, release gates); it returns findings only and the T1-Doer gatekeeper (`sast-scanner` / `pr-validator`) adjudicates each finding (Critical/High must be confirmed or dismissed with evidence) before the gate closes. Never the decision-maker.
 
 ## Command ownership
 

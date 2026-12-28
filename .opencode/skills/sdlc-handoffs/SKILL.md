@@ -30,8 +30,8 @@ Every handoff between Omni agents is a **handoff packet**. Do not rely on hidden
 | G6 Contracts | `data-schema-modeler` / `api-contract-designer` / `ui-ux-designer` | ERD → `docs/data-models/`; OpenAPI → `docs/api-contracts/`; UX → `docs/ui-ux/` | builders |
 | G7 Build | `backend-*` / `frontend-*` / `data-migration-engineer` / `e2e-test-engineer` | Code in product repos; PR to `develop` | `unit-test-generator`, `integration-tester` |
 | G8 Test & QA | `unit-test-generator`, `integration-tester`, `load-simulator`, `qa-validator`, `uat-mimic`, `accessibility-auditor` | Tests in code repos; reports → `docs/qa/` | `sast-scanner`, `dast-tester`, `dependency-auditor` |
-| G9 Security | `sast-scanner`, `dast-tester`, `dependency-auditor` | Findings reports → `docs/qa/` | `pr-validator` |
-| G10 PR validation | `pr-validator` + `github-operator` | PR comments; merge to `develop` (merge commit) | `traceability-keeper` |
+| G9 Security | `sast-scanner`, `dast-tester`, `dependency-auditor`; `review-critic` (read-only advisory second pass) | Findings reports → `docs/qa/` | `pr-validator` |
+| G10 PR validation | `pr-validator` (gatekeeper) + `github-operator`; `review-critic` (read-only advisory) | PR comments; merge to `develop` (merge commit) | `traceability-keeper` |
 | G11 Governance | `traceability-keeper`, `technical-writer` | RTM → `docs/traceability/`; docs → `docs/`; release notes → `docs/release-notes/` | `release-manager` |
 | G12 Release | `release-manager`, `rollback-manager` | Release plan → `docs/release-notes/` | human approval for `main` |
 
@@ -61,7 +61,8 @@ Parallel groups:
 |---|---|
 | G6 Design | `[data-schema-modeler ∥ api-contract-designer ∥ ui-ux-designer]` (after `solution-architect`) |
 | G8 Test | `[unit-test-generator ∥ integration-tester ∥ e2e-test-engineer ∥ load-simulator ∥ accessibility-auditor]`, then `[qa-validator ∥ uat-mimic]` |
-| G9 Security | `[sast-scanner ∥ dast-tester ∥ dependency-auditor]` |
+| G9 Security | `[sast-scanner ∥ dast-tester ∥ dependency-auditor]`, then `review-critic` (read-only advisory second pass) |
+| G10 PR validation | `[pr-validator (gatekeeper) ∥ review-critic (read-only advisory)]` |
 | G11 Governance | `[traceability-keeper ∥ technical-writer]` |
 | G12 Release | `[rollback-manager ∥ pipeline-engineer]` while `release-manager` prepares |
 

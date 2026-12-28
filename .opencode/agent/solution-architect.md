@@ -1,7 +1,7 @@
 ---
 description: Strict multi-phase architect. Produces exhaustive blueprints from data model to API endpoints following engineering best practices.
 mode: subagent
-model: kimi-code/k3.1-pro
+model: opencode/deepseek-v4.1-flash
 permission:
   read: allow
   edit: ask

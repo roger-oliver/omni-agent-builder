@@ -107,13 +107,14 @@ Required or likely environment variables:
 
 ```text
 GITHUB_TOKEN
-XIAOMI_MIMO_API_KEY
 OPENCODE_ZEN_API_KEY
+OPENCODE_API_KEY
 ```
 
 Optional environment variables for future integrations:
 
 ```text
+XIAOMI_MIMO_API_KEY
 POSTGRES_READONLY_URL
 SQLSERVER_READONLY_URL
 REDIS_URL
@@ -143,7 +144,7 @@ Important OpenCode schema facts:
 - Use `provider`, not `providers`.
 - Use `plugin`, not `plugins`.
 - Use `agent`, not `agents`.
-- Every model ID must include a provider prefix, such as `mimo/mimo-v2.6-flash`.
+- Every model ID must include a provider prefix, such as `opencode/deepseek-v4.1-flash`.
 - Unknown top-level fields are invalid.
 - Project-specific Omni metadata belongs in `.omni/orchestrator.config.json`.
 
@@ -152,35 +153,35 @@ Conceptual `opencode.json` skeleton:
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "mimo/mimo-v2.6-flash",
+  "model": "opencode/deepseek-v4.1-flash",
   "small_model": "opencode/deepseek-v4.1-flash",
   "default_agent": "omni-orchestrator",
   "provider": {
-    "mimo": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "MiMo",
-      "options": {
-        "baseURL": "https://token-plan-ams.xiaomimimo.com/v1",
-        "apiKey": "{env:XIAOMI_MIMO_API_KEY}"
-      },
-      "models": {
-        "mimo-v2.6-pro": {
-          "name": "mimo-v2.6-pro",
-          "limit": { "context": 1048576, "output": 131072 },
-          "modalities": { "input": ["text", "image", "video", "audio"], "output": ["text"] }
-        },
-        "mimo-v2.6-flash": {
-          "name": "mimo-v2.6-flash",
-          "limit": { "context": 1048576, "output": 131072 },
-          "modalities": { "input": ["text", "image", "video", "audio"], "output": ["text"] }
-        }
-      }
-    },
     "opencode": {
       "name": "OpenCode Zen",
       "options": {
         "baseURL": "https://opencode.ai/zen/v1",
         "apiKey": "{env:OPENCODE_ZEN_API_KEY}"
+      }
+    },
+    "opencode-go": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "OpenCode Go",
+      "options": {
+        "baseURL": "https://opencode.ai/inference/go/openai/v1",
+        "apiKey": "{env:OPENCODE_API_KEY}"
+      },
+      "models": {
+        "minimax-m4": {
+          "name": "MiniMax M4",
+          "limit": { "context": 1048576, "output": 262144 },
+          "modalities": { "input": ["text", "image", "video"], "output": ["text"] }
+        },
+        "glm-5.4": {
+          "name": "GLM-5.4",
+          "limit": { "context": 1048576, "output": 131072 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] }
+        }
       }
     }
   },
@@ -222,15 +223,17 @@ The implementation AI must validate against `https://opencode.ai/config.json` be
 
 ## 6. Cloud Model Strategy
 
-Omni uses Chinese cloud models only — no Anthropic models, no local runtimes (vLLM/Ollama/llama.cpp), and no Zen `-free` tiers (daily usage limits; data may be used for model improvement). Two providers are configured: Xiaomi MiMo (`mimo/...`) and OpenCode Zen (`opencode/...`).
+Omni uses Chinese cloud models only — no Anthropic models, no local runtimes (vLLM/Ollama/llama.cpp), and no Zen `-free` tiers (daily usage limits; data may be used for model improvement). The active providers are OpenCode Zen (`opencode/...`, `OPENCODE_ZEN_API_KEY`) and OpenCode Go (`opencode-go/...`, `OPENCODE_API_KEY`); Xiaomi MiMo (`mimo/...`) remains optional/manual only.
 
 The model tiers are:
 
-| Tier | Model | $/1M in / out | Context | Role |
-|---|---|---|---|---|
-| T1 Thinkers | `mimo/mimo-v2.6-pro` | $0.435 / $0.87 | 1M tokens | Deep reasoning: architecture, schema/API design, strategy, requirements, legacy analysis, security analysis, UI/UX, PR validation |
-| T2 Builders | `mimo/mimo-v2.6-flash` | $0.14 / $0.28 | 1M tokens | Code/test/config generation, QA, DevOps, observability, documentation |
-| T3 Operators | `opencode/deepseek-v4.1-flash` | $0.30 / $1.20 | 1M tokens | Orchestration routing, codebase search, traceability, GitHub operations |
+| Tier | Model | Context | Role |
+|---|---|---|---|
+| T1-Doer (Thinkers — primary) | `opencode/deepseek-v4.1-flash` | 1M / 384K output | Primary autonomous thinker and gatekeeper: strategy, requirements, architecture, schema/API design, legacy analysis, primary security analysis, PR gate decision |
+| T1-Design (Thinkers — design) | `opencode-go/minimax-m4` | 1M / 262K output | UI/UX design specialist (multimodal text/image/video) |
+| T1-Critic (Thinkers — reviewer) | `opencode-go/glm-5.4` | 1M / 131K output | Read-only advisory second reviewer for security analysis and PR validation |
+| T2 Builders | `opencode/deepseek-v4.1-flash` | 1M / 384K output | Code/test/config generation, QA, DevOps, observability, documentation |
+| T3 Operators | `opencode/deepseek-v4.1-flash` | 1M / 384K output | Orchestration routing, codebase search, traceability, GitHub operations |
 
 A 1M-token context window is still a limit. Agents must not blindly load entire large repositories. They should use selective exploration, chunking, summaries, and dedicated codebase search/explorer behavior when needed.
 
@@ -238,18 +241,20 @@ Recommended allocation:
 
 | Agent Type | Model | Tier | Reasoning |
 |---|---|---|---|
-| Orchestration | `opencode/deepseek-v4.1-flash` | T3 | High-frequency calls; provider diversity if the Xiaomi API is down |
-| Backend/Frontend code generation | `mimo/mimo-v2.6-flash` | T2 | High-volume code output with agentic tool use |
-| Code review / PR validation | `mimo/mimo-v2.6-pro` | T1 | Consequential quality-gate judgment |
-| Unit test generation | `mimo/mimo-v2.6-flash` | T2 | Same builder profile as implementation |
-| SAST security scanning | Rule engine + `mimo/mimo-v2.6-pro` | T1 | Prefer deterministic scanners; LLM assists triage |
-| UI/UX design | `mimo/mimo-v2.6-pro` | T1 | Omnimo­dal input (text/image/video/audio) |
-| Complex architecture decisions | `mimo/mimo-v2.6-pro` | T1 | Top-tier open-weight reasoning score |
+| Orchestration | `opencode/deepseek-v4.1-flash` | T3 | High-frequency calls; cheap and fast |
+| Backend/Frontend code generation | `opencode/deepseek-v4.1-flash` | T2 | High-volume code output with agentic tool use |
+| Code review / PR validation — gate | `opencode/deepseek-v4.1-flash` | T1-Doer | Single gatekeeper for approve/needs-work |
+| Code review / PR validation — second reviewer | `opencode-go/glm-5.4` | T1-Critic | Read-only advisory high-recall findings |
+| Unit test generation | `opencode/deepseek-v4.1-flash` | T2 | Same builder profile as implementation |
+| SAST security scanning — primary | Rule engine + `opencode/deepseek-v4.1-flash` | T1-Doer | Prefer deterministic scanners; LLM assists triage |
+| SAST security scanning — second reviewer | `opencode-go/glm-5.4` | T1-Critic | Read-only advisory findings |
+| UI/UX design | `opencode-go/minimax-m4` | T1-Design | Multimodal design specialist (text/image/video) |
+| Complex architecture decisions | `opencode/deepseek-v4.1-flash` | T1-Doer | Strong autonomous long-horizon reasoning |
 | Codebase search / explorer | `opencode/deepseek-v4.1-flash` | T3 | Fast, low-cost classification and search |
-| Documentation / librarian | `mimo/mimo-v2.6-flash` | T2 | Documentation synthesis |
-| Logging strategy / observability | `mimo/mimo-v2.6-flash` | T2 | Close to implementation and code instrumentation |
+| Documentation / librarian | `opencode/deepseek-v4.1-flash` | T2 | Documentation synthesis |
+| Logging strategy / observability | `opencode/deepseek-v4.1-flash` | T2 | Close to implementation and code instrumentation |
 
-If a configured model is unavailable, the orchestrator must not silently substitute; it must ask the user. See `.omni/model-allocation-policy.md` for the complete per-agent roster and the do-not-use list (deprecated Zen models: `gemini-3-pro`, `kimi-k2.5`, `glm-5`, `minimax-m2.5`).
+If a configured model is unavailable, the orchestrator must not silently substitute; it must ask the user. See `.omni/model-allocation-policy.md` for the complete per-agent roster and the do-not-use list (deprecated Zen models: `gemini-3-pro`, `kimi-k2.5`, `glm-5`, `minimax-m2.5`; Kimi models removed; MiMo optional/manual only).
 
 ## 7. Agent File Strategy
 
@@ -265,7 +270,7 @@ Each agent file should include frontmatter similar to:
 ---
 description: Short description of when to use this agent.
 mode: subagent
-model: mimo/mimo-v2.6-flash
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask
@@ -647,7 +652,7 @@ Process and governance:
 7. `dependency-selection` — package/framework selection with SPDX license posture and audit tools.
 8. `docs-structure` — documentation information architecture and release-notes template.
 9. `legacy-analysis` — how to produce As-Is documentation.
-10. `model-allocation` — three Chinese cloud model tiers (`mimo/mimo-v2.6-pro`, `mimo/mimo-v2.6-flash`, `opencode/deepseek-v4.1-flash`).
+10. `model-allocation` — Chinese cloud model routing: T1-Doer (`opencode/deepseek-v4.1-flash`), T1-Design (`opencode-go/minimax-m4`), T1-Critic (`opencode-go/glm-5.4`), T2/T3 (`opencode/deepseek-v4.1-flash`).
 
 Craft and quality:
 
@@ -682,7 +687,7 @@ OpenCode commands can be added later in `opencode.json`. Recommended commands:
 - Create this blueprint.
 - Create `.omni` policy documents.
 - Create valid `opencode.json`.
-- Confirm required environment variables (`XIAOMI_MIMO_API_KEY`, `OPENCODE_ZEN_API_KEY`).
+- Confirm required environment variables (`OPENCODE_ZEN_API_KEY`, `OPENCODE_API_KEY`, `GITHUB_TOKEN`).
 
 ### Phase 1: Agent Skeletons
 

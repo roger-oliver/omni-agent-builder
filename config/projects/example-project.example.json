@@ -35,7 +35,9 @@
   },
   "workspace": "~/workspace/example-product",
   "tiers": {
-    "t1": "kimi-code/k3.1-pro",
+    "t1": "opencode/deepseek-v4.1-flash",
+    "t1_design": "opencode-go/minimax-m4",
+    "t1_critic": "opencode-go/glm-5.4",
     "t2": "opencode/deepseek-v4.1-flash",
     "t3": "opencode/deepseek-v4.1-flash"
   },
@@ -73,13 +75,12 @@
   "secrets": {
     "env_file": "~/.config/omni/secrets/example-product.env",
     "required_env": [
-      "KIMI_API_KEY",
       "OPENCODE_ZEN_API_KEY",
+      "OPENCODE_API_KEY",
       "GITHUB_TOKEN"
     ],
     "optional_env": [
-      "XIAOMI_MIMO_API_KEY",
-      "OPENCODE_API_KEY"
+      "XIAOMI_MIMO_API_KEY"
     ],
     "source_file": "~/.config/omni/secrets/example-product.env",
     "ssh_keys": [

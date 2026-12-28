@@ -135,14 +135,16 @@ def default_project_config(slug: str) -> dict[str, Any]:
             },
         },
         "tiers": {
-            "t1": "kimi-code/k3.1-pro",
+            "t1": "opencode/deepseek-v4.1-flash",
+            "t1_design": "opencode-go/minimax-m4",
+            "t1_critic": "opencode-go/glm-5.4",
             "t2": "opencode/deepseek-v4.1-flash",
             "t3": "opencode/deepseek-v4.1-flash",
         },
         "secrets": {
             "env_file": f"~/.config/omni/secrets/{slug}.env",
             "source_file": f"~/.config/omni/secrets/{slug}.env",
-            "required_env": ["KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN"],
+            "required_env": ["OPENCODE_ZEN_API_KEY", "OPENCODE_API_KEY", "GITHUB_TOKEN"],
             "optional_env": ["XIAOMI_MIMO_API_KEY"],
             "ssh_keys": [],
         },
@@ -379,7 +381,7 @@ def validate_project_config(cfg: dict[str, Any]) -> list[str]:
         if not isinstance(tiers, dict):
             errors.append("tiers must be an object")
         else:
-            for key in ("t1", "t2", "t3"):
+            for key in ("t1", "t1_design", "t1_critic", "t2", "t3"):
                 if tiers.get(key) is not None and not isinstance(tiers.get(key), str):
                     errors.append(f"tiers.{key} must be a string")
     return errors

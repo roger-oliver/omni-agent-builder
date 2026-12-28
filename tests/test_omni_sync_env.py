@@ -21,22 +21,22 @@ class OmniSyncEnvTest(unittest.TestCase):
         project = {
             "project": "sample",
             "secrets": {
-                "required_env": ["KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN"],
+                "required_env": ["OPENCODE_ZEN_API_KEY", "OPENCODE_API_KEY", "GITHUB_TOKEN"],
                 "optional_env": ["XIAOMI_MIMO_API_KEY"],
             },
         }
         with mock.patch.dict(os.environ, {
-            "KIMI_API_KEY": "k",
             "OPENCODE_ZEN_API_KEY": "z",
+            "OPENCODE_API_KEY": "a",
             "GITHUB_TOKEN": "g",
         }, clear=True):
             values = omni_sync_env.collect_values(project, "process", None)
-        self.assertEqual(set(values), {"KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "OPENCODE_API_KEY", "GITHUB_TOKEN"})
+        self.assertEqual(set(values), {"OPENCODE_ZEN_API_KEY", "OPENCODE_API_KEY", "GITHUB_TOKEN"})
         with tempfile.TemporaryDirectory() as td:
             source = Path(td) / "env"
-            source.write_text("KIMI_API_KEY=k\nOPENCODE_ZEN_API_KEY=z\nGITHUB_TOKEN=g\nXIAOMI_MIMO_API_KEY=m\n")
+            source.write_text("OPENCODE_ZEN_API_KEY=z\nOPENCODE_API_KEY=a\nGITHUB_TOKEN=g\nXIAOMI_MIMO_API_KEY=m\n")
             values = omni_sync_env.collect_values(project, "file", str(source))
-            self.assertEqual(len(values), 5)
+            self.assertEqual(len(values), 4)
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(omni_sync_env.SyncError):
                 omni_sync_env.collect_values(project, "process", None)

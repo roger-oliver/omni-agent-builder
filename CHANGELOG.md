@@ -3,6 +3,16 @@
 All notable changes to Omni-Agent-Builder follow [SemVer](https://semver.org).
 Entries cite PRs and ADRs where applicable.
 
+## Unreleased
+
+### Added
+- **`review-critic` agent** (read-only advisory second reviewer, `opencode-go/glm-5.4`) for the G9 security and G10 PR gates; orchestrator delegation map, parallel groups, and `sdlc-handoffs` updated. Findings are adjudicated by the T1-Doer gatekeeper.
+
+### Changed
+- **Thinkers model stack (T1 split)**: `opencode/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214) is the **T1-Doer** primary autonomous thinker and gatekeeper; `opencode-go/minimax-m4` (MiniMax M4) is the **T1-Design** UI/UX specialist; `opencode-go/glm-5.4` (GLM-5.4) is the **T1-Critic** read-only advisory second reviewer for security analysis and PR validation.
+- **Kimi removed** from the config and policy (`kimi-code/k3.1-pro` and all Kimi references) — user decision (cost); there is no escalation model. MiMo remains optional/manual only; `glm-5.3*` superseded by `opencode-go/glm-5.4`.
+- Agent frontmatter (13 T1-Doer agents → `opencode/deepseek-v4.1-flash`, `ui-ux-designer` → `opencode-go/minimax-m4`), CI allowed-model set, `opencode.json` provider config, `config/omni-providers.example.json`, project tiers (`t1_design`, `t1_critic`) and operator-script env defaults (`OPENCODE_API_KEY` replaces `KIMI_API_KEY`).
+
 ## v0.5.0 — 2026-12-28
 
 Proxmox base-VM provisioning with one-command project deployment, Tailscale

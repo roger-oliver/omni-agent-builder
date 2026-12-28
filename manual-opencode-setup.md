@@ -8,18 +8,17 @@ Set these outside the repo, for example in your shell profile, secret manager, o
 
 ```text
 GITHUB_TOKEN
-XIAOMI_MIMO_API_KEY
 OPENCODE_ZEN_API_KEY
+OPENCODE_API_KEY
 ```
 
 Notes:
 
 - `GITHUB_TOKEN` is used for GitHub API operations.
 - SSH keys are still used for Git clone/fetch/push.
-- `KIMI_API_KEY` authenticates the `kimi-code` provider (Kimi Code plan, used for `kimi-code/k3.1-pro`).
-- `OPENCODE_ZEN_API_KEY` authenticates `opencode/deepseek-v4.1-flash` (T2/T3) and the Seedream 5.5 image model.
-- `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider; MiMo is retained for optional/manual use only, not the current T1/T2/T3 allocation.
-- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (T2/T3 and Seedream 5.5 image generation).
+- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (OpenCode Zen: `opencode/deepseek-v4.1-flash` for T1-Doer/T2/T3, and the Seedream 5.5 image model).
+- `OPENCODE_API_KEY` authenticates the `opencode-go` provider (OpenCode Go: `opencode-go/minimax-m4` for T1-Design, `opencode-go/glm-5.4` for T1-Critic).
+- `XIAOMI_MIMO_API_KEY` (optional/manual) authenticates the `mimo` provider; MiMo is retained for optional/manual use only, not part of the active allocation.
 - Do not commit real secret values.
 
 ## 2. Model IDs
@@ -29,23 +28,26 @@ Omni uses Chinese cloud models only — no Anthropic models, no local runtimes (
 The configured model IDs are:
 
 ```text
-kimi-code/k3.1-pro           # T1 Thinkers  - Kimi Code plan, 1M context (Pro)
-opencode/deepseek-v4.1-flash # T2/T3        - $0.12/$0.48 per 1M tokens, 1M/384K
+opencode/deepseek-v4.1-flash # T1-Doer, T2, T3 - OpenCode Zen, 1M/384K
+opencode-go/minimax-m4       # T1-Design        - OpenCode Go, 1M/262K (UI/UX, multimodal)
+opencode-go/glm-5.4          # T1-Critic        - OpenCode Go, 1M/131K (read-only advisory reviewer)
 ```
 
-Every model ID must include its provider prefix. Keep these IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, and `opencode.json`. If a configured model is unavailable, stop and ask; never substitute silently.
+Every model ID must include its provider prefix (`opencode/...` or `opencode-go/...`). Keep these IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, `opencode.json`, and `.github/workflows/validate.yml`. If a configured model is unavailable, stop and ask; never substitute silently.
 
 ## 2.1 Model allocation
 
 | Agent/work type | Model | Tier |
 |---|---|---|
 | Orchestration | `opencode/deepseek-v4.1-flash` | T3 |
-| Strategy and definition | `kimi-code/k3.1-pro` | T1 |
-| Design and architecture | `kimi-code/k3.1-pro` | T1 |
-| UI/UX design | `kimi-code/k3.1-pro` | T1 |
-| Legacy analysis | `kimi-code/k3.1-pro` | T1 |
-| Security analysis (SAST/DAST, dependencies) | `kimi-code/k3.1-pro` | T1 |
-| PR validation | `kimi-code/k3.1-pro` | T1 |
+| Strategy and definition | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| Design and architecture | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| UI/UX design | `opencode-go/minimax-m4` | T1-Design |
+| Legacy analysis | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| Security analysis — primary (SAST/DAST, dependencies) | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| Security analysis — second reviewer | `opencode-go/glm-5.4` | T1-Critic |
+| PR validation — gate | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| PR validation — second reviewer | `opencode-go/glm-5.4` | T1-Critic |
 | Backend/frontend code generation | `opencode/deepseek-v4.1-flash` | T2 |
 | Unit test generation | `opencode/deepseek-v4.1-flash` | T2 |
 | QA and performance testing | `opencode/deepseek-v4.1-flash` | T2 |
@@ -59,8 +61,9 @@ Every model ID must include its provider prefix. Keep these IDs in sync across a
 Current agent defaults:
 
 ```text
-solution-architect      -> kimi-code/k3.1-pro
-ui-ux-designer          -> kimi-code/k3.1-pro
+solution-architect      -> opencode/deepseek-v4.1-flash
+ui-ux-designer          -> opencode-go/minimax-m4
+review-critic           -> opencode-go/glm-5.4
 codebase-explorer       -> opencode/deepseek-v4.1-flash
 technical-writer        -> opencode/deepseek-v4.1-flash
 ```
@@ -98,18 +101,25 @@ Create this manually in the repository root or merge it into your existing OpenC
         }
       }
     },
-    "kimi-code": {
+    "opencode-go": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "Kimi Code",
+      "name": "OpenCode Go",
       "options": {
-        "baseURL": "https://api.kimi.ai/coding/v1",
-        "apiKey": "{env:KIMI_API_KEY}"
+        "baseURL": "https://opencode.ai/inference/go/openai/v1",
+        "apiKey": "{env:OPENCODE_API_KEY}"
       },
       "models": {
-        "k3.1-pro": {
-          "name": "Kimi K3.1 Pro",
-          "limit": { "context": 1048576, "output": 131072 },
+        "minimax-m4": {
+          "name": "MiniMax M4",
+          "limit": { "context": 1048576, "output": 262144 },
           "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
+          "tool_call": true,
+          "reasoning": true
+        },
+        "glm-5.4": {
+          "name": "GLM-5.4",
+          "limit": { "context": 1048576, "output": 131072 },
+          "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
           "tool_call": true,
           "reasoning": true
         }

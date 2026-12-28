@@ -1,7 +1,7 @@
 ---
 description: Produces UX flows, wireframes, accessibility notes, and design tokens.
 mode: subagent
-model: kimi-code/k3.1-pro
+model: opencode-go/minimax-m4
 permission:
   edit: ask
   bash: ask

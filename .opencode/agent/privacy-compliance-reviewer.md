@@ -1,7 +1,7 @@
 ---
 description: "Reviews data handling for privacy and regulatory compliance (GDPR-focused): lawful basis, consent, retention, minimization, and data-subject rights readiness."
 mode: subagent
-model: kimi-code/k3.1-pro
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

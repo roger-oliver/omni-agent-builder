@@ -33,7 +33,7 @@ opencode-go/minimax-m4       # T1-Design        - OpenCode Go, 1M/262K (UI/UX, m
 opencode-go/glm-5.4          # T1-Critic        - OpenCode Go, 1M/131K (read-only advisory reviewer)
 ```
 
-Every model ID must include its provider prefix (`opencode/...` or `opencode-go/...`). Keep these IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, `opencode.json`, and `.github/workflows/validate.yml`. If a configured model is unavailable, stop and ask; never substitute silently.
+Every model ID must include its provider prefix (`opencode/...` or `opencode-go/...`). DeepSeek V4.1 Flash 1214 is Zen-only (`opencode/deepseek-v4.1-flash`); OpenCode Go is used only for `opencode-go/minimax-m4` and `opencode-go/glm-5.4`. Keep these IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, `opencode.json`, and `.github/workflows/validate.yml`. If a configured model is unavailable, stop and ask; never substitute silently.
 
 ## 2.1 Model allocation
 

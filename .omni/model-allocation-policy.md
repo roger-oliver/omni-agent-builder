@@ -7,6 +7,8 @@ Omni runs entirely on **Chinese cloud models** — Anthropic models and local ru
 | `opencode` (OpenCode Zen) | `OPENCODE_ZEN_API_KEY` | `https://opencode.ai/zen/v1` | `opencode/deepseek-v4.1-flash` (T1-Doer, T2, T3); image model `seedream-5.5` via the Zen image API |
 | `opencode-go` (OpenCode Go) | `OPENCODE_API_KEY` | `https://opencode.ai/inference/go/openai/v1` | `opencode-go/minimax-m4` (T1-Design); `opencode-go/glm-5.4` (T1-Critic) |
 
+**Provider split:** DeepSeek V4.1 Flash 1214 is served **only by OpenCode Zen** (`opencode/deepseek-v4.1-flash`) — never via `opencode-go`. OpenCode Go is used **only** for the two specialists (`opencode-go/minimax-m4`, `opencode-go/glm-5.4`).
+
 ## Model Tiers
 
 The T1 Thinkers tier is split into three specialist roles; T2 and T3 are unchanged.
@@ -123,6 +125,7 @@ A 1M-token context window is still a limit, not permission to load entire large 
 ## Rules
 
 - Every model ID must include its provider prefix (`opencode/...` or `opencode-go/...`).
+- **Provider split:** `opencode/deepseek-v4.1-flash` is Zen-only (DeepSeek V4.1 Flash 1214). `opencode-go/*` is reserved for `opencode-go/minimax-m4` (T1-Design) and `opencode-go/glm-5.4` (T1-Critic) — never route DeepSeek through `opencode-go`.
 - No fallback models: if a configured tier model is unavailable or quota-exhausted, **stop and report** — never substitute silently.
 - The **T1-Critic** (`opencode-go/glm-5.4`) is **read-only and advisory**: it produces findings only. The T1-Doer gatekeeper (`sast-scanner` for G9, `pr-validator` for G10) adjudicates each finding (confirm or dismiss with evidence) and decides `approve`/`needs-work`. Never give the Critic write access or long autonomous tool loops; any Critical/High finding from the Critic must be adjudicated before the gate closes.
 - Prefer deterministic security scanners (SAST/DAST tooling) over LLM judgment; the LLMs assist triage and remediation guidance only.
@@ -137,6 +140,7 @@ A 1M-token context window is still a limit, not permission to load entire large 
 | `kimi-code/k3.1-pro` (and all `kimi-code/*`, `opencode-go/kimi-*`, `opencode/kimi-*`) | **Removed 2026-12-28 (user decision)** — too expensive ($2/$10 per 1M tokens). Not an escalation model; removed from config. |
 | `mimo/...` (MiMo V2.6 Pro/Flash) | Retired from the thinkers stack; optional/manual use only, not part of the active allocation |
 | `opencode/deepseek-v4-flash` | **Retired 2026-10-05 (user decision)** — all traffic uses `opencode/deepseek-v4.1-flash` |
+| `opencode-go/deepseek-v4.1-flash` | **Not allowed** — DeepSeek V4.1 Flash 1214 is Zen-only (`opencode/deepseek-v4.1-flash`); OpenCode Go is reserved for T1-Design/T1-Critic |
 | `opencode/glm-5.3*`, `opencode-go/glm-5.3*` | Superseded by `opencode-go/glm-5.4` (T1-Critic) |
 | `opencode/gemini-3-pro` | **Deprecated** on OpenCode Zen (2026-03-09) |
 | `opencode/kimi-k2.5`, `opencode/glm-5`, `opencode/minimax-m2.5` | Deprecated on OpenCode Zen |

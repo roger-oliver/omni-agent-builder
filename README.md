@@ -780,6 +780,7 @@ All Omni agents run on Chinese cloud models. Anthropic models and local runtimes
 Rules:
 
 - Every model ID must include its provider prefix (`opencode/...` or `opencode-go/...`).
+- Provider split: DeepSeek V4.1 Flash 1214 is Zen-only (`opencode/deepseek-v4.1-flash`); `opencode-go/*` is used only for T1-Design (`opencode-go/minimax-m4`) and T1-Critic (`opencode-go/glm-5.4`).
 - If a configured model is unavailable, stop and ask; never substitute silently.
 - The T1-Critic (`opencode-go/glm-5.4`) is read-only and advisory: its findings are adjudicated by the T1-Doer gatekeeper (`sast-scanner` / `pr-validator`).
 - Keep model IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, `opencode.json`, `manual-opencode-setup.md`, and `.github/workflows/validate.yml`.

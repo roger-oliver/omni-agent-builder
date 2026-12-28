@@ -1,7 +1,7 @@
 ---
 description: Models actors, use cases, basic flows, alternative flows, and exception flows.
 mode: subagent
-model: kimi-code/k3.1-pro
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

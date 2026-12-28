@@ -221,8 +221,8 @@ are streamed over SSH stdin and never printed; both the remote source file and
 `.omni-local/ssh/`. The project container is recreated when the env content
 changes.
 
-Provider/model configuration lives in `~/.config/omni/providers.json` (Kimi,
-MiMo, Zen providers, models, and 1M context limits), referenced by
+Provider/model configuration lives in `~/.config/omni/providers.json` (OpenCode
+Zen/Go + optional/manual MiMo providers, models, and 1M context limits), referenced by
 `bootstrap.providers_file` in `omni-vm.json`; the bootstrap uploads it and
 generates the VM's OpenCode config from it. The actual operator directory is
 never committed. `omni-sync-env.py` writes both `OPENCODE_ZEN_API_KEY` and the

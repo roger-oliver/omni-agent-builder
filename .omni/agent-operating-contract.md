@@ -22,7 +22,7 @@ If sources conflict, stop and ask the orchestrator/user to resolve the conflict.
 - Distinguish clearly between `Observed Evidence`, `Assumptions`, `Recommendations`, and `Decisions`.
 - Do not say something was tested, built, pushed, merged, deployed, or verified unless there is tool output or explicit evidence.
 - Do not cite package versions, LTS status, CVEs, or external facts as current unless verified from the repo, installed tooling, lockfiles, or approved external lookup.
-- Do not assume the model can process unlimited context. Configured models (`kimi-code/k3.1-pro`, `opencode/deepseek-v4.1-flash`) have **1M-token context windows**; large repositories still require selective exploration, summaries, and chunking.
+- Do not assume the model can process unlimited context. Configured models (`opencode/deepseek-v4.1-flash`, `opencode-go/minimax-m4`, `opencode-go/glm-5.4`) have **1M-token context windows**; large repositories still require selective exploration, summaries, and chunking.
 
 ## Safety Rules
 

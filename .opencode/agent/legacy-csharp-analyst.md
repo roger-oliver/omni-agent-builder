@@ -1,7 +1,7 @@
 ---
 description: Reverse-engineers cloned C#/.NET legacy repositories into As-Is documentation.
 mode: subagent
-model: kimi-code/k3.1-pro
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

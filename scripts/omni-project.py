@@ -162,7 +162,7 @@ def sync_env_file(workspace: Path, cfg: dict[str, Any], source_override: str | N
     """Copy secrets.env_file onto <workspace>/.omni-local/env (mode 600)."""
     secrets = cfg.get("secrets") or {}
     required = secrets.get("required_env") or [
-        "KIMI_API_KEY", "OPENCODE_ZEN_API_KEY", "GITHUB_TOKEN",
+        "OPENCODE_ZEN_API_KEY", "OPENCODE_API_KEY", "GITHUB_TOKEN",
     ]
     optional = secrets.get("optional_env") or ["XIAOMI_MIMO_API_KEY"]
     dest = workspace / ".omni-local" / "env"
@@ -385,7 +385,9 @@ def write_project_files(workspace: Path, cfg: dict[str, Any], project_cfg_path: 
     (omni_dir / "project.json").write_text(json.dumps(cfg, indent=2) + "\n")
     (omni_dir / "tiers.json").write_text(
         json.dumps(cfg.get("tiers") or {
-            "t1": "kimi-code/k3.1-pro",
+            "t1": "opencode/deepseek-v4.1-flash",
+            "t1_design": "opencode-go/minimax-m4",
+            "t1_critic": "opencode-go/glm-5.4",
             "t2": "opencode/deepseek-v4.1-flash",
             "t3": "opencode/deepseek-v4.1-flash",
         }, indent=2) + "\n"

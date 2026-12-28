@@ -1,7 +1,7 @@
 ---
 description: Performs safe dynamic security testing against approved staging URLs.
 mode: subagent
-model: kimi-code/k3.1-pro
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

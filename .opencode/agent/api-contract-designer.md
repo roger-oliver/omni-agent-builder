@@ -1,7 +1,7 @@
 ---
 description: Designs API contracts such as OpenAPI, GraphQL, or gRPC specs.
 mode: subagent
-model: kimi-code/k3.1-pro
+model: opencode/deepseek-v4.1-flash
 permission:
   edit: ask
   bash: ask

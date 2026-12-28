@@ -1,6 +1,6 @@
 # Omni-Agent-Builder
 
-**An OpenCode-based software factory: 42 specialized AI agents, 22 reusable skills, and enforceable SDLC policies that orchestrate the full product lifecycle — business context, requirements, architecture, data/API design, UI/UX, implementation (Rust/Python/C#/Vue/React), testing, security, observability, releases, and legacy reverse-engineering — across user-registered GitHub repositories, with human-approval gates and decision-log discipline built in.**
+**An OpenCode-based software factory: 43 specialized AI agents, 22 reusable skills, and enforceable SDLC policies that orchestrate the full product lifecycle — business context, requirements, architecture, data/API design, UI/UX, implementation (Rust/Python/C#/Vue/React), testing, security, observability, releases, and legacy reverse-engineering — across user-registered GitHub repositories, with human-approval gates and decision-log discipline built in.**
 
 Omni-Agent-Builder is a meta-project: it configures the agent system only. It must not contain generated product frontend code, backend code, UI assets, legacy source code, or product decision logs. Product work happens in separate private GitHub repositories created by the user and registered with the orchestrator.
 
@@ -16,7 +16,7 @@ Implemented in this repo:
 - `.omni/repo-registry.schema.json`: JSON schema for validating the registry
 - Omni policies under `.omni/` (autonomy, stack, dependency, GitHub, decision-log, model-allocation, legacy-analysis)
 - Shared anti-hallucination and operating contract: `.omni/agent-operating-contract.md`
-- 41 OpenCode agent prompt files under `.opencode/agent/`
+- 43 OpenCode agent prompt files under `.opencode/agent/`
 - 22 reusable OpenCode skills under `.opencode/skills/`
 - Global setup scripts under `scripts/` (installer + interactive project setup for bash and fish)
 - Project-agnostic Proxmox base-VM provisioning (`scripts/omni-vm.py`, JSON config, native Proxmox API + base bootstrap)
@@ -35,7 +35,7 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 |---|---|---|
 | `config/omni-vm.example.json` | Generic, sanitized VM example using documentation IPs/placeholders | Yes |
 | `config/omni-vm.schema.json` | JSON Schema describing the VM config shape | Yes |
-| `config/omni-providers.example.json` | Generic example cloud-provider config (Kimi/MiMo/Zen, limits, defaults) | Yes |
+| `config/omni-providers.example.json` | Generic example cloud-provider config (OpenCode Zen/Go, MiMo, limits, defaults) | Yes |
 | `config/projects/example-project.example.json` | Generic example project config | Yes |
 | `scripts/omni-config.py` | Interactive generator/validator for operator configs | Yes |
 | `scripts/omni-deploy.py` | End-to-end deploy: VM + secrets/SSH sync + project workspace/container | Yes |
@@ -45,7 +45,7 @@ See [`docs/proxmox-vm-provisioning.md`](docs/proxmox-vm-provisioning.md).
 | `scripts/opencode-wrapper.sh` | Installed as `/usr/local/bin/opencode` on the VM; loads nearest `.omni-local/env` and uses an env-aware standalone server | Yes |
 | `config/opencode-sandbox-permissions.json` | Permissive VM/project OpenCode permission profile | Yes |
 | `~/.config/omni/omni-vm.json` | Your machine-specific VM config (homelab values, IPs, paths, token file reference) | No |
-| `~/.config/omni/providers.json` | Your cloud provider config (Kimi, MiMo, Zen models, limits, defaults) | No |
+| `~/.config/omni/providers.json` | Your cloud provider config (OpenCode Zen/Go + MiMo models, limits, defaults) | No |
 | `~/.config/omni/secrets/<slug>.env` | Operator-side secret env file (API keys; never in git) | No |
 | `~/.config/omni/projects/<slug>.json` | Your per-project configs (separate from the VM) | No |
 
@@ -95,7 +95,7 @@ outside the Omni repository and outside project repositories.
 ```text
 ~/.config/omni/                 # mode 700; operator-owned, never committed
 ├── omni-vm.json               # mode 600; project-agnostic Proxmox VM config
-├── providers.json             # mode 600; Kimi / MiMo / Zen providers + limits + defaults
+├── providers.json             # mode 600; OpenCode Zen / OpenCode Go / MiMo providers + limits + defaults
 ├── secrets/                   # mode 700
 │   └── <slug>.env             # mode 600; API keys/PATs (source for omni-sync-env)
 └── projects/                  # mode 700
@@ -108,9 +108,10 @@ outside the Omni repository and outside project repositories.
   repositories, ports, or raw secrets. Its `bootstrap.providers_file` points to
   `~/.config/omni/providers.json`.
 - `providers.json` is the single configuration file for the cloud model
-  services: Kimi Code (`KIMI_API_KEY`), MiMo (`XIAOMI_MIMO_API_KEY`), and
-  OpenCode Zen (`OPENCODE_ZEN_API_KEY`; OpenCode 2.x also uses
-  `OPENCODE_API_KEY`), their base URLs, models, and explicit
+  services: OpenCode Zen (`OPENCODE_ZEN_API_KEY`; `opencode/deepseek-v4.1-flash`
+  for T1-Doer/T2/T3), OpenCode Go (`OPENCODE_API_KEY`; `opencode-go/minimax-m4`
+  for T1-Design and `opencode-go/glm-5.4` for T1-Critic), and optional/manual
+  MiMo (`XIAOMI_MIMO_API_KEY`), their base URLs, models, and explicit
   context/input/output limits. `omni-vm-bootstrap.sh` uploads it and generates
   the VM's global `~/.config/opencode/opencode.json` from it (no provider
   definitions are hardcoded in the branch).
@@ -242,7 +243,7 @@ Project files live outside the VM config under
 | `workspace` | No | Project directory on the VM; default `~/workspace/<project>`. |
 | `stack` | Yes | `backend` (`rust`/`python`/`csharp`), `frontend` (`vue`/`react`), `database` (e.g. `postgres`). |
 | `repos` | Yes | Map of repository role to `{ssh_url, local_path, purpose, branch?}`. Roles are arbitrary; the example uses the four core roles and extra roles (`deploy`, `www`) are allowed. `local_path` is relative to the project workspace. Optional `branch` selects the branch at clone time. |
-| `tiers` | No | Per-project model tier IDs (`t1`, `t2`, `t3`). Defaults match the Omni model policy. |
+| `tiers` | No | Per-project model tier IDs (`t1` Doer, `t1_design`, `t1_critic`, `t2`, `t3`). Defaults match the Omni model policy. |
 | `container` | No | Optional project container settings: `enabled` (default `true`), `name` (default `omni-<project>`), `image` (default `debian:trixie-slim`), `memory` (default `4g`), `cpus` (default `2`). |
 | `secrets` | No | Secret-file contract: `env_file` (remote path, e.g. `~/.config/omni/secrets/<slug>.env`), `source_file` (local operator secret file), `required_env`, `optional_env`, and `ssh_keys` (operator-side private-key paths; `.pub` siblings are uploaded too). No secret values are stored in the project JSON. |
 | `ports` | No | Reserved port range and prototype/API ports. |
@@ -325,10 +326,9 @@ OpenCode 2.x uses the ordered `permissions` array (`action`, `resource`,
   repo's V1 per-agent `"*": "ask"` block in place would override the sandbox
   profile and cause shell prompts;
 - context/cache defaults baked into the generated configs:
-  - model limits: `1,048,576` context/input for `kimi-code/k3.1-pro`,
-    `mimo-v2.6-pro`, `mimo-v2.6-flash`, and
-    `opencode/deepseek-v4.1-flash` (`131,072` output for Kimi/MiMo,
-    `393,216` output for DeepSeek);
+  - model limits: `1,048,576` context/input for `opencode/deepseek-v4.1-flash`
+    (`393,216` output), `opencode-go/minimax-m4` (`262,144` output), and
+    `opencode-go/glm-5.4` (`131,072` output);
   - `compaction`: `auto: true`, `background: true`, `keep.tokens: 15000`,
     `buffer: "1%"` (compacts near the model limit);
   - `warming`: enabled with `interval: "auto"` and `duration: "30 minutes"`
@@ -562,7 +562,7 @@ my-project/
 │   └── legacy-analysis-policy.md
 └── .opencode/
     ├── agent/
-    │   └── 41 agent prompt files
+    │   └── 43 agent prompt files
     └── skills/
         └── 22 reusable skill folders
 ```
@@ -571,7 +571,7 @@ my-project/
 
 ### `opencode.json`
 
-Root OpenCode configuration. Sets the default agent to `omni-orchestrator`, configures providers (Xiaomi MiMo, OpenCode Zen), loads skills from `.opencode/skills`, and defines security permissions (deny force-push, repo creation, `rm -rf`; allow read/glob/grep; ask for edit/bash/webfetch).
+Root OpenCode configuration. Sets the default agent to `omni-orchestrator`, configures providers (OpenCode Zen, OpenCode Go, Xiaomi MiMo), loads skills from `.opencode/skills`, and defines security permissions (deny force-push, repo creation, `rm -rf`; allow read/glob/grep; ask for edit/bash/webfetch).
 
 ### `blueprint.md`
 
@@ -599,7 +599,7 @@ Shared non-negotiable behavior contract for all agents. It defines source-of-tru
 
 ### `.omni/model-allocation-policy.md`
 
-Three-tier model routing over Chinese cloud models only (no Anthropic, no local runtimes). `kimi-code/k3.1-pro` for deep-reasoning agents (Kimi Code plan), `opencode/deepseek-v4.1-flash` for code/test generation and routing — the latter with 1M context / 384K output.
+Thinkers + builders + operators model routing over Chinese cloud models only (no Anthropic, no local runtimes). `opencode/deepseek-v4.1-flash` for T1-Doer/T2/T3, `opencode-go/minimax-m4` for T1-Design (UI/UX), `opencode-go/glm-5.4` for T1-Critic (read-only advisory second review).
 
 ### `.opencode/agent/`
 
@@ -652,6 +652,7 @@ Security and compliance agents:
 - `dast-tester`
 - `dependency-auditor`
 - `privacy-compliance-reviewer`
+- `review-critic` (read-only advisory second reviewer)
 
 QA and performance agents:
 
@@ -700,7 +701,7 @@ Process and governance:
 
 Craft and quality:
 
-- `model-allocation`: three-tier Chinese cloud model routing (MiMo 2.6 Pro, MiMo 2.6 Flash, DeepSeek V4 Flash).
+- `model-allocation`: T1-Doer/T1-Design/T1-Critic thinkers plus T2/T3 routing over Chinese cloud models (`opencode/deepseek-v4.1-flash`, `opencode-go/minimax-m4`, `opencode-go/glm-5.4`).
 - `requirements-quality`: Gherkin acceptance criteria, NFR taxonomy, testability lint.
 - `api-design`: REST conventions, error envelope, pagination, idempotency, versioning.
 - `data-modeling`: naming rules, expand/contract migrations, data lifecycle.
@@ -722,7 +723,7 @@ Craft and quality:
 - Default model: `opencode/deepseek-v4.1-flash`
 - Small model: `opencode/deepseek-v4.1-flash`
 - Skills path: `.opencode/skills`
-- Providers: Xiaomi MiMo (`mimo/...`), OpenCode Zen (`opencode/...`)
+- Providers: OpenCode Zen (`opencode/...`), OpenCode Go (`opencode-go/...`), Xiaomi MiMo (`mimo/...`, optional/manual)
 - Security permissions: three-tier model per `.omni/autonomy-policy.md` — the development-autonomy map allows reads/checks/tests/builds/project scripts/feature pushes/CI status; consequential actions (rm/mv/curl/docker compose/raw DB clients/merges/config) stop for approval; dangerous actions (force-push, `rm -rf`, repo create/delete, sudo) are blocked. Project-scoped paths and per-repo CI patterns are generated from the registry.
 - External directory access: generated per project (`scripts/omni-refresh-permissions.py`) — project dir, registered repos, clone base, worktree root, and `/tmp/opencode` are allowed.
 
@@ -732,35 +733,39 @@ Required environment variables:
 
 ```text
 GITHUB_TOKEN
-XIAOMI_MIMO_API_KEY
 OPENCODE_ZEN_API_KEY
+OPENCODE_API_KEY
 ```
 
 - `GITHUB_TOKEN` is used for GitHub API operations only; SSH keys handle Git clone/fetch/push.
-- `XIAOMI_MIMO_API_KEY` authenticates the `mimo` provider (Xiaomi MiMo API).
-- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (OpenCode Zen).
-- `OPENCODE_API_KEY` is the OpenCode 2.x built-in Zen auth variable; `omni-sync-env.py` writes it as an alias of `OPENCODE_ZEN_API_KEY`.
+- `OPENCODE_ZEN_API_KEY` authenticates the `opencode` provider (OpenCode Zen: `opencode/deepseek-v4.1-flash`, Seedream 5.5 image model).
+- `OPENCODE_API_KEY` authenticates the `opencode-go` provider (OpenCode Go: `opencode-go/minimax-m4`, `opencode-go/glm-5.4`). `omni-sync-env.py` writes it as an alias of `OPENCODE_ZEN_API_KEY` when only the Zen variable is set.
+- `XIAOMI_MIMO_API_KEY` (optional/manual) authenticates the `mimo` provider (Xiaomi MiMo API; not part of the active allocation).
 - Do not commit real secret values.
 
-### Model Allocation (3 tiers)
+### Model Allocation (T1 Doer/Design/Critic + T2/T3)
 
-All Omni agents run on Chinese cloud models. Anthropic models and local runtimes (vLLM, Ollama, llama.cpp) are excluded by decision. Zen `-free` tiers are excluded because of daily usage limits and data-usage terms.
+All Omni agents run on Chinese cloud models. Anthropic models and local runtimes (vLLM, Ollama, llama.cpp) are excluded by decision. Zen `-free` tiers are excluded because of daily usage limits and data-usage terms. Kimi models were removed (2026-12-28, cost); there is no escalation model.
 
-| Tier | Model | $/1M in / out | Context | Used for |
-|---|---|---|---|---|
-| T1 Thinkers | `kimi-code/k3.1-pro` | Kimi Code plan | 1M (Pro) | Strategy, requirements, architecture, schema/API design, UI/UX, legacy analysis, security analysis, PR validation |
-| T2 Builders | `opencode/deepseek-v4.1-flash` | $0.12 / $0.48 | 1M / 384K | Backend/frontend code generation, unit tests, QA, DevOps, observability, documentation, schema extraction |
-| T3 Operators | `opencode/deepseek-v4.1-flash` | $0.12 / $0.48 | 1M / 384K | Orchestration routing, codebase search, traceability, GitHub API operations |
+| Tier | Model | Context | Used for |
+|---|---|---|---|
+| T1-Doer | `opencode/deepseek-v4.1-flash` | 1M / 384K | Strategy, requirements, architecture, schema/API design, legacy analysis, primary security analysis, PR gate decision (single gatekeeper) |
+| T1-Design | `opencode-go/minimax-m4` | 1M / 262K | UI/UX design specialist (multimodal text/image/video) |
+| T1-Critic | `opencode-go/glm-5.4` | 1M / 131K | Read-only advisory second reviewer for security analysis and PR validation |
+| T2 Builders | `opencode/deepseek-v4.1-flash` | 1M / 384K | Backend/frontend code generation, unit tests, QA, DevOps, observability, documentation, schema extraction |
+| T3 Operators | `opencode/deepseek-v4.1-flash` | 1M / 384K | Orchestration routing, codebase search, traceability, GitHub API operations |
 
 | Work type | Model | Tier |
 |---|---|---|
 | Orchestration | `opencode/deepseek-v4.1-flash` | T3 |
-| Strategy and definition | `kimi-code/k3.1-pro` | T1 |
-| Design and architecture | `kimi-code/k3.1-pro` | T1 |
-| UI/UX design | `kimi-code/k3.1-pro` | T1 |
-| Legacy analysis | `kimi-code/k3.1-pro` | T1 |
-| Security analysis (SAST/DAST, dependencies) | `kimi-code/k3.1-pro` | T1 |
-| PR validation | `kimi-code/k3.1-pro` | T1 |
+| Strategy and definition | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| Design and architecture | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| UI/UX design | `opencode-go/minimax-m4` | T1-Design |
+| Legacy analysis | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| Security analysis — primary | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| Security analysis — second reviewer | `opencode-go/glm-5.4` | T1-Critic |
+| PR validation — gate | `opencode/deepseek-v4.1-flash` | T1-Doer |
+| PR validation — second reviewer | `opencode-go/glm-5.4` | T1-Critic |
 | Backend/frontend code generation | `opencode/deepseek-v4.1-flash` | T2 |
 | Unit test generation | `opencode/deepseek-v4.1-flash` | T2 |
 | QA and performance testing | `opencode/deepseek-v4.1-flash` | T2 |
@@ -774,10 +779,12 @@ All Omni agents run on Chinese cloud models. Anthropic models and local runtimes
 
 Rules:
 
-- Every model ID must include its provider prefix (`mimo/...` or `opencode/...`).
+- Every model ID must include its provider prefix (`opencode/...` or `opencode-go/...`).
 - If a configured model is unavailable, stop and ask; never substitute silently.
-- Keep model IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, `opencode.json`, and `manual-opencode-setup.md`.
+- The T1-Critic (`opencode-go/glm-5.4`) is read-only and advisory: its findings are adjudicated by the T1-Doer gatekeeper (`sast-scanner` / `pr-validator`).
+- Keep model IDs in sync across agent frontmatter, `.omni/model-allocation-policy.md`, `opencode.json`, `manual-opencode-setup.md`, and `.github/workflows/validate.yml`.
 - A 1M-token context is a limit, not permission to load entire repositories blindly.
+- Kimi K3.1 Pro removed; MiMo optional/manual only; `opencode/glm-5.3*` superseded by `opencode-go/glm-5.4`.
 
 After creating or changing OpenCode config, agents, skills, or plugins, restart OpenCode. OpenCode loads these files at startup.
 

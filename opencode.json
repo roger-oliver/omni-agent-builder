@@ -36,22 +36,35 @@
         }
       }
     },
-    "kimi-code": {
+    "opencode-go": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "Kimi Code",
+      "name": "OpenCode Go",
       "options": {
-        "baseURL": "https://api.kimi.ai/coding/v1",
-        "apiKey": "{env:KIMI_API_KEY}"
+        "baseURL": "https://opencode.ai/inference/go/openai/v1",
+        "apiKey": "{env:OPENCODE_API_KEY}"
       },
       "models": {
-        "k3.1-pro": {
-          "name": "Kimi K3.1 Pro",
+        "minimax-m4": {
+          "name": "MiniMax M4",
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "modalities": {
+            "input": ["text", "image", "video"],
+            "output": ["text"]
+          },
+          "tool_call": true,
+          "reasoning": true
+        },
+        "glm-5.4": {
+          "name": "GLM-5.4",
           "limit": {
             "context": 1048576,
             "output": 131072
           },
           "modalities": {
-            "input": ["text", "image", "video"],
+            "input": ["text", "image", "pdf"],
             "output": ["text"]
           },
           "tool_call": true,
